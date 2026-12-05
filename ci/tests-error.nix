@@ -170,7 +170,7 @@ in
       };
     };
 
-    # ── THE WIRE-SITE GUARD, BY ITS OWN TEXT ──
+    # ── THE EDGES-SITE GUARD, BY ITS OWN TEXT ──
     # A filling naming a facet no source declares. The message names the entry AS WRITTEN and lists
     # the holes that ARE declared, so a misspelling is read beside the name it missed — a boolean
     # cannot tell this refusal from the membership one, and `notAFacet` resolves to a filler that IS
