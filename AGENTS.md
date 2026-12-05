@@ -34,10 +34,10 @@ Quoted text is the owner's own `flake.nix` `description` field, verbatim.
 
 Sweep of all 126 `flake.nix` files under `/home/sini/Documents/repos` (depth 6) for `gen-link.url`: two declarations.
 
-| Consumer                  | Evidence                                                                                  |
-| ------------------------- | ----------------------------------------------------------------------------------------- |
-| `gen` (the ecosystem hub) | `gen/flake.nix:35` declares the input; `gen/lib/mkGenLibs.nix:34` re-exports it as `link` |
-| `gen-link/examples/demo`  | `examples/demo/flake.nix:8`                                                               |
+| Consumer                  | Evidence                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------ |
+| `gen` (the ecosystem hub) | `gen/flake.nix:85` declares the input; `gen/lib/mkGenLibs.nix:170` re-exports it as `link` |
+| `gen-link/examples/demo`  | `examples/demo/flake.nix:8`                                                                |
 
 `den-hoag` does **not** declare gen-link, re-measured at its current HEAD with `git grep -cI -E '<tok>' HEAD -- '*.nix'`: `gen-link\.url` ⇒ **0**, against firing controls `gen-scope\.url` ⇒ 1 and `gen-schema\.url` ⇒ 1 and a negative control `zzqqNoSuch\.url` ⇒ 0. gen-link reaches `den-hoag/ci/flake.lock` only transitively, through the hub. The one predicate that hits — `instantiatedId|keyRefTargetId|disjointUnion|originStamp` ⇒ **2** — is a substring collision on den-hoag's own local `originStampModule`. ★ One den-hoag COMMENT (`ci/tests/namespace-origin-identity.nix:3`) names gen-link's `nodeId` as the formula reference while reaching the content-address through gen-aspects `aspectId` directly; that function is now retired, so the reference is stale on this side — the behaviour it describes is unaffected, because it never called gen-link. No den-hoag `.nix` file calls a gen-link export.
 
