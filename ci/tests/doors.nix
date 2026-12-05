@@ -3,7 +3,7 @@
 # application, catchably.
 #
 # After P2 a door step is one of two kinds (spec §p2.3.1):
-#   · an OPTIONS step — one closed set, first in the call: `link { wire ?; } sources`,
+#   · an OPTIONS step — one closed set, first in the call: `link { edges ?; } sources`,
 #     `originStamp { alias ?; } origin normalized` and `entry { via ?; } …`;
 #   · a RECORD step — open, all fields required (R5), behind its options step and guarded by it
 #     (`optionsStep`, G10): `entry`'s `{ kind; from; fromKind; to; toKind; }` (rule 5 (b): a row
@@ -51,9 +51,9 @@ let
   # and one non-default option whose value the door's own result carries (G3), read by `observe`.
   optionsRows = {
     link = {
-      optional = [ "wire" ];
+      optional = [ "edges" ];
       apply = f: f fixtures.sources;
-      # The requirer declares one hole: with `wire` filling it the federation binds that node, and
+      # The requirer declares one hole: with `edges` filling it the federation binds that node, and
       # without it the completeness guard refuses the call. Both are answers of the door's own result,
       # read through `tryEval`, so the `{ }` control answers too.
       observe =
@@ -62,7 +62,7 @@ let
           t = builtins.tryEval (builtins.deepSeq r.bound (map (b: b.identifier) r.bound));
         in
         if t.success then t.value else "refused: a hole left unwired";
-      opt.wire."b/apps/app".dbreq = "a/apps/media/pg";
+      opt.edges."b/apps/app".dbreq = "a/apps/media/pg";
     };
     originStamp = {
       optional = [ "alias" ];
@@ -186,6 +186,12 @@ in
       };
       expected = perOptions (_: _: true);
     };
+    # Row 19 (den-hoag-7gp66 P3, rule F): `link`'s option `wire` is renamed `edges` and carries no
+    # alias, so the old name is refused at the options application, catchably.
+    test-the-renamed-option-wire-is-refused-at-the-application = {
+      expr = firesAtApplication (genLink.link { wire = { }; });
+      expected = true;
+    };
     # The live control: `{ }` forms the door and the operands answer.
     test-control-the-empty-options-answer = {
       expr = perOptions (n: r: answers (r.observe (r.apply (genLink.${n} { }))));
@@ -308,13 +314,13 @@ in
       };
     };
 
-    # B2 (b): `wire` takes identifiers. A declaration filler — the provider's own aspect value — is
+    # B2 (b): `edges` takes identifiers. A declaration filler — the provider's own aspect value — is
     # refused by name as `gen-link.link`; the same filler as its identifier links.
-    test-wire-declaration-refused = {
+    test-edges-declaration-refused = {
       expr = {
-        identifier = answers (fixtures.linkManifest { wire."b/apps/app".dbreq = "a/apps/media/pg"; });
+        identifier = answers (fixtures.linkManifest { edges."b/apps/app".dbreq = "a/apps/media/pg"; });
         declaration = answers (
-          fixtures.linkManifest { wire."b/apps/app".dbreq = src.registry.apps.media.pg; }
+          fixtures.linkManifest { edges."b/apps/app".dbreq = src.registry.apps.media.pg; }
         );
       };
       expected = {
@@ -328,16 +334,16 @@ in
     # structured filler, simply no longer forced through a raw-value string interpolation at all.
     test-link-residue = {
       expr = {
-        # (1) keyRef's own malformed-reference-string refusal, reached through a `wire` KEY, named
+        # (1) keyRef's own malformed-reference-string refusal, reached through an `edges` KEY, named
         # `gen-link.link` rather than `gen-aspects.keyRef` (R6).
-        malformedWireKeyRefused =
-          !(answers (fixtures.linkManifest { wire."///".dbreq = "a/apps/media/pg"; }));
+        malformedEdgesKeyRefused =
+          !(answers (fixtures.linkManifest { edges."///".dbreq = "a/apps/media/pg"; }));
         # (2a) a structured `{ origin; path; }` filler used to abort inside `"${filler}"` (edgeName's
         # string interpolation) whenever the contract check forced it. On the SAME satisfying
         # federation the string-filler form links, it no longer even reaches that branch.
         structuredFillerLinks = answers (
           fixtures.linkManifest {
-            wire."b/apps/app".dbreq = {
+            edges."b/apps/app".dbreq = {
               origin = [ "a" ];
               path = [
                 "apps"
@@ -347,14 +353,14 @@ in
             };
           }
         );
-        # (2c) a non-set `wire.<requirerRef>`.
-        wireEntryNonSetRefused =
-          !(answers (genLink.link { wire."b/apps/app" = "not-a-set"; } fixtures.sources).manifest);
+        # (2c) a non-set `edges.<requirerRef>`.
+        edgesEntryNonSetRefused =
+          !(answers (genLink.link { edges."b/apps/app" = "not-a-set"; } fixtures.sources).manifest);
       };
       expected = {
-        malformedWireKeyRefused = true;
+        malformedEdgesKeyRefused = true;
         structuredFillerLinks = true;
-        wireEntryNonSetRefused = true;
+        edgesEntryNonSetRefused = true;
       };
     };
   };

@@ -27,7 +27,7 @@ A collection of aspects is a **labeled graph, not a tree of values** (Néron 201
 `link` federates a list of sources in six steps (§[The `link` Conductor](#the-link-conductor)). Two edge kinds, and only two — Backpack's import/signature duality (Kilpatrick 2014):
 
 - **`includes` are concrete** — the target node exists. Authored by-value (`includes = [ config.aspects.base ]`) or by-key (`aspects.keyRef "y/apps/pg"`); at the graph level the distinction disappears — both become edges between node ids, relabeled identically by the origin-rewrite.
-- **holes are parametric** — a facet-require to a not-yet-present node, filled by `wire` at instantiation, and the only edge that folds into instantiation identity.
+- **holes are parametric** — a facet-require to a not-yet-present node, filled by `edges` at instantiation, and the only edge that folds into instantiation identity.
 
 **Origin makes the union disjoint by construction.** Two flakes that each define `apps/media/pg` become distinct nodes because origin is a datum in the one content-address formula (§[Public API](#public-api) — Identity). **Instantiation creates identity** applicatively (Leroy 1995): `y/foo` wired to `self/pg` is a different node from `y/foo` wired to `y/pg`.
 
@@ -92,12 +92,12 @@ The single entry point is a pure `link` call. It stores nothing.
 
 ```nix
 link {
-  # wire: fill federation HOLES (facet-requires) only. Each filler is a node REFERENCE — a structured
+  # edges: fill federation HOLES (facet-requires) only. Each filler is a node REFERENCE — a structured
   #   `{ origin; path }` or an origin-qualified path-string — bound by id, never a raw closure
-  #   (defunctionalization, Reynolds 1972). `includes` are NEVER wired; the pipeline (not `wire`) fills
+  #   (defunctionalization, Reynolds 1972). `includes` are NEVER wired; the pipeline (not `edges`) fills
   #   context args (host/user/…). A key that is no DECLARED hole on that requirer is refused by name:
   #   the entries for a node are exactly its declared holes, no more (here) and no fewer (step 3).
-  wire."b/apps/app".dbreq = "a/apps/media/pg";   # fill b/apps/app's `dbreq` facet-require with a's pg node
+  edges."b/apps/app".dbreq = "a/apps/media/pg";   # fill b/apps/app's `dbreq` facet-require with a's pg node
 } [
   # sources: the origin-labeled subgraphs to federate. The importing flake joins as a source too, so
   #   `self/*` references resolve — `self` is the surface name for its origin []. Per-source `origin`
@@ -114,7 +114,7 @@ link {
   graph    = <origin-disjoint merged gen-scope subgraph>;   # not stored by gen-link
   manifest = <ordered list of { kind; from; to; via }>;     # diffable: cross-origin edges bound
   nodes    = { <id> = { origin; node }; };                  # the id → source-node index
-  bound    = [ { identifier; relata; origin; node; identity } ];   # what `wire` bound, with the minted identity
+  bound    = [ { identifier; relata; origin; node; identity } ];   # what `edges` bound, with the minted identity
   resolved = { <requirerId> = <resolved provider tags | null>; };   # per-requirer cross-origin resolution
 }
 ```
@@ -123,7 +123,7 @@ link {
 
 1. **Normalize + origin-rewrite each source.** Ingest the registry into a source-relative graph (nodes keyed by `.key`; `includes` — by-value or by-key — extracted uniformly into id-edges), then rename every node to its federation **identifier** under the assigned origin and swap every edge endpoint — a uniform relabel over gen-scope `gmap`, no content re-evaluation. Per-node `alias` renames apply here.
 2. **Disjoint union.** `overlay` the origin-rewritten subgraphs (gen-scope). Origin makes the union collision-free by construction.
-3. **Mint, in staged passes.** Each `wire` entry contributes a RELATUM to its requirer — label the facet name, value the filler's identifier — and every merged node is emitted to gen-scope's `mintStrata` at a pass derived from the wire graph. A relatum resolves only against what strictly earlier passes settled, so an ill-founded filling (a node filling its own hole, or a cycle) cannot resolve and is refused by name. An unwired required facet is a separate, loud, named error — forced on **every** field of the result, so the refusal is a property of the call rather than of a consumer that happened to read the manifest.
+3. **Mint, in staged passes.** Each `edges` entry contributes a RELATUM to its requirer — label the facet name, value the filler's identifier — and every merged node is emitted to gen-scope's `mintStrata` at a pass derived from the edges graph. A relatum resolves only against what strictly earlier passes settled, so an ill-founded filling (a node filling its own hole, or a cycle) cannot resolve and is refused by name. An unwired required facet is a separate, loud, named error — forced on **every** field of the result, so the refusal is a property of the call rather than of a consumer that happened to read the manifest.
 4. **Resolve cross-origin references.** Declare a gen-view `referenceResolution` (the forward `includes` arm, Néron et al. 2015 rule (X)) over the merged graph *as the scope*, injecting that same gen-scope as its query authority, with no boundary marks declared (`marks = _: [ ]`: the federation has no boundary vocabulary, and gen-view requires the field rather than defaulting it). Resolution is active-edge-driven and lazy — gen-link does not scan.
 5. **Type-check each active cross-origin edge.** Capability → gen-algebra `record` (`requires ⊆ provides`); refined → gen-schema `checkRefinements`. A type failure is a loud, named error at the edge.
 6. **Record the manifest.** Every cross-origin `includes` edge and every wired hole is written to the manifest with both endpoints' ids — the `flake.lock` pattern (Dolstra 2006) applied to cross-origin edges.
@@ -172,9 +172,9 @@ Facets **type** an already-established edge; they never **resolve** one (resolut
 
 The flake's `.lib` exposes:
 
-### `link { wire ? {} } sources → { graph; manifest; nodes; bound; resolved }`
+### `link { edges ? {} } sources → { graph; manifest; nodes; bound; resolved }`
 
-The federation conductor (above). The options come first, one closed set, and the sources, the subject, last, so an unknown option is refused by name when `link opts` is formed. `sources` entries are `{ registry; keySemantics; origin ? []; alias ? {}; }` — `keySemantics` carries no default, and a source that omits it is refused by name; `wire` is `{ "<requirerRef>" = { <facet> = "<fillerRef>"; }; }`, whose keys for a node must be exactly that node's declared holes. A `fillerRef` is an IDENTIFIER only — an origin-qualified path-string or structured `{ origin; path }` — never a declaration (a provider's stamped aspect value); handing it one is refused by name as `gen-link.link`.
+The federation conductor (above). The options come first, one closed set, and the sources, the subject, last, so an unknown option is refused by name when `link opts` is formed. `sources` entries are `{ registry; keySemantics; origin ? []; alias ? {}; }` — `keySemantics` carries no default, and a source that omits it is refused by name; `edges` is `{ "<requirerRef>" = { <facet> = "<fillerRef>"; }; }`, whose keys for a node must be exactly that node's declared holes. A `fillerRef` is an IDENTIFIER only — an origin-qualified path-string or structured `{ origin; path }` — never a declaration (a provider's stamped aspect value); handing it one is refused by name as `gen-link.link`.
 
 ### Identifier and identity
 
@@ -182,7 +182,7 @@ The substrate keeps two things apart, and this library used to merge them.
 
 An **identifier** is the name a node carries as a vertex: the origin-qualified reference,
 `"<origin>/<key>"`, with `[]` rendered `"self"`. It keys the node map, it is what an edge endpoint
-names, and it is what a `wire` entry writes. It is a string a reader can write by hand.
+names, and it is what an `edges` entry writes. It is a string a reader can write by hand.
 
 ★ **The federated reference grammar is ruled kind-qualified** — `namespace.<kind-segment>.name`,
 one grammar with the local `den.aspects.name`, so that a cross-kind name collision is inexpressible
@@ -272,7 +272,7 @@ nix flake check ./ci                       # build + run the full suite; unguard
 and `nix flake check ./ci` are unguarded: they read a git-filtered copy of the tree, so an untracked
 cell is silently absent and the run stays green.
 
-**125 tests across 18 suites** (`nix-unit --flake ./ci#tests` ⇒ `125/125 successful`): `authority`, `conductor-oracle`, `contract`, `demo`, `doors`, `entry`, `facets`, `gen-ci-examples`, `identifier`, `link`, `lock-shape`, `minting`, `normalize`, `purity`, `ref`, `rewrite`, `smoke`, and `union`. `identity` was renamed `identifier`, and `wire` split into `authority`, `lock-shape` and `minting`. The `purity` suite asserts the `lib/**` surface never touches `nixpkgs.lib`, enforcing the Class B invariant. `gen-ci-examples` is gen-harness's examples guard (declared in `ci/tests/examples.nix`, `gen.ci.examples`): it holds that `examples/` directory names equal the declared names, and that every declared example forces under `deepSeq`.
+**145 tests across 18 suites** (`nix-unit --flake ./ci#tests` ⇒ `145/145 successful`): `authority`, `conductor-oracle`, `contract`, `demo`, `doors`, `entry`, `facets`, `gen-ci-examples`, `identifier`, `link`, `lock-shape`, `minting`, `normalize`, `purity`, `ref`, `rewrite`, `smoke`, and `union`. `identity` was renamed `identifier`, and `wire` split into `authority`, `lock-shape` and `minting`. The `purity` suite asserts the `lib/**` surface never touches `nixpkgs.lib`, enforcing the Class B invariant. `gen-ci-examples` is gen-harness's examples guard (declared in `ci/tests/examples.nix`, `gen.ci.examples`): it holds that `examples/` directory names equal the declared names, and that every declared example forces under `deepSeq`.
 
 ## Theoretical Foundations
 

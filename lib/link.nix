@@ -40,7 +40,7 @@ let
 
   identifierOf = r: ref.refIdentifier (ref.parseRefAt door r);
 
-  # A `wire` filler is an IDENTIFIER — an origin-qualified reference, as a string or as the structured
+  # An `edges` filler is an IDENTIFIER — an origin-qualified reference, as a string or as the structured
   # `{ origin; path; }` — and a declaration (a stamped aspect value) is refused by name (B2 (b)). The
   # stamp such a value carries is its source tree's, not the federation's, which `link` mints inside
   # the call, so there is nothing to compare it against. The refusal is this door's, not `keyRef`'s.
@@ -56,15 +56,15 @@ let
           "a declaration"
         else
           "a ${builtins.typeOf filler}"
-      }; a wire filler is an identifier: an origin-qualified reference string (\"<origin>/<path>\") or { origin; path; }";
+      }; an edges filler is an identifier: an origin-qualified reference string (\"<origin>/<path>\") or { origin; path; }";
 
   # The minting kind of every federation node. One kind, because the identity key set is the node's
   # own identifier plus its relatum labels and nothing here relates two different sorts of thing.
   aspectKind = "aspect";
 
-  # `link { wire ?; } sources` (den-hoag-7gp66 P2, rules 2 and 4). The one option, `wire`, is a closed
+  # `link { edges ?; } sources` (den-hoag-7gp66 P2, rules 2 and 4). The one option, `edges`, is a closed
   # options set first, a `prelude.door` refused by name and catchably at `link opts`'s own WHNF; the
-  # sources are the subject, positional and last, so `link { wire = …; }` is a federation awaiting its
+  # sources are the subject, positional and last, so `link { edges = …; }` is a federation awaiting its
   # sources. Each source is a data element of that list, not a door step, so it keeps its closed check
   # (`registry` required; `origin`, `alias`, `keySemantics` read below), forced ahead of the result
   # record so the refusal meets the caller at the call.
@@ -79,11 +79,11 @@ let
 
   link = prelude.door {
     name = door;
-    optional = [ "wire" ];
-  } (o: sources': linkChecked (o.wire or { }) sources');
+    optional = [ "edges" ];
+  } (o: sources': linkChecked (o.edges or { }) sources');
 
   linkChecked =
-    wire: sources':
+    edges: sources':
     let
       # A non-list `sources` aborted uncatchably inside `map` (ADR-0025 item 1); refused by name here
       # instead (den-hoag-7gp66 P1 residue).
@@ -93,10 +93,10 @@ let
         else
           map checkSource sources';
     in
-    builtins.seq (prelude.foldl' (_: s: builtins.seq s null) null sources) (linkOf sources wire);
+    builtins.seq (prelude.foldl' (_: s: builtins.seq s null) null sources) (linkOf sources edges);
 
   linkOf =
-    sources: wire:
+    sources: edges:
     let
       # ── steps 1+2: normalize + origin-rewrite + disjoint union ──────────────────────────────────
       stamped = map (
@@ -109,7 +109,7 @@ let
       ) sources;
       merged = union.disjointUnion stamped; # { graph; idToNode } — both keyed by IDENTIFIER
 
-      # per-source keySemantics keyed by origin label (for facet reads at the wire type-check, and
+      # per-source keySemantics keyed by origin label (for facet reads at the edges type-check, and
       # handed to the minting entry as its kind stratum).
       #
       # ★ AN OMITTED `keySemantics` IS REFUSED, NOT DEFAULTED TO `{ }`. The two readings of the
@@ -145,27 +145,27 @@ let
           or (throw "gen-link.link: ${what} names '${identifier}', which is not in the federation (check origin/path, or add its source)");
 
       # ── step 3a: type-check each wired facet, and read off the relata it contributes ────────────
-      wireOf =
+      edgeEntryOf =
         requirerRef: fillings:
-        # A non-set `wire.<requirerRef>` aborted uncatchably inside `mapAttrs` (ADR-0025 item 1);
+        # A non-set `edges.<requirerRef>` aborted uncatchably inside `mapAttrs` (ADR-0025 item 1);
         # refused by name here instead (den-hoag-7gp66 P1 residue).
         if !(builtins.isAttrs fillings) then
-          throw "${door}: wire entry '${requirerRef}' is ${builtins.typeOf fillings}, expected a set of { <facet> = <filler>; }"
+          throw "${door}: edges entry '${requirerRef}' is ${builtins.typeOf fillings}, expected a set of { <facet> = <filler>; }"
         else
           let
             identifier = identifierOf requirerRef;
-            rEntry = entryOf identifier "wire target '${requirerRef}'";
+            rEntry = entryOf identifier "edges target '${requirerRef}'";
             rKs = ksOf rEntry.origin;
             # A hole filling contributes a relatum whose LABEL is the facet name, unprefixed, and whose
             # VALUE is the filler's identifier. ADR-0024 as amended makes the string that keys the
             # identity the same string an incident edge carries, so choosing a label is choosing a
             # traversal token — and `hole:` names the mechanism rather than the relation.
             relata = prelude.mapAttrs (
-              facet: filler: fillerIdentifierOf "wire filler at '${requirerRef}.${facet}'" filler
+              facet: filler: fillerIdentifierOf "edges filler at '${requirerRef}.${facet}'" filler
             ) fillings;
             # ★ A FILLING FILLS A DECLARED HOLE, AND THAT IS THE OTHER HALF OF THE COMPLETENESS GUARD.
-            # The guard below demands holes ⊆ wired; this demands wired ⊆ holes, and together the wire
-            # entry set for a node IS its declared hole set. Without it a `wire` entry naming a facet
+            # The guard below demands holes ⊆ wired; this demands wired ⊆ holes, and together the edges
+            # entry set for a node IS its declared hole set. Without it an `edges` entry naming a facet
             # the source never declared was accepted — `contractOf` answers "capability" for any key at
             # all and `requiresOf` answers `[ ]` for an undeclared one, so the contract check passed
             # vacuously — and it still became a relatum, forking the requirer's instantiation identity
@@ -180,11 +180,11 @@ let
                 # filler interpolated raw aborted uncatchably ("cannot coerce a set to a string",
                 # ADR-0025 item 1, den-hoag-7gp66 P1 residue). Every other message in this file names a
                 # filler by its identifier, not its raw shape.
-                fEntry = entryOf relata.${facet} "wire filler '${relata.${facet}}'";
+                fEntry = entryOf relata.${facet} "edges filler '${relata.${facet}}'";
                 edgeName = "${requirerRef}#${facet} <- ${relata.${facet}}";
               in
               if !(builtins.elem facet holes) then
-                throw "gen-link.link: wire entry '${requirerRef}.${facet}' names no declared hole on '${identifier}' (declared: ${
+                throw "gen-link.link: edges entry '${requirerRef}.${facet}' names no declared hole on '${identifier}' (declared: ${
                   if holes == [ ] then "none" else builtins.concatStringsSep ", " holes
                 }). Declare the hole (`${facet} = { requires = [ … ]; }`, with a `category = \"facet\"` keySemantics entry) or drop the filling."
               else if facets.contractOf rKs facet == "refined" then
@@ -208,18 +208,18 @@ let
           builtins.deepSeq typed {
             inherit identifier relata;
             inherit (rEntry) origin node;
-            site = "wire entry '${requirerRef}'";
+            site = "edges entry '${requirerRef}'";
           };
-      wired = prelude.mapAttrsToList wireOf wire;
+      wired = prelude.mapAttrsToList edgeEntryOf edges;
 
-      # ── step 3b: the pass, DERIVED from the wire graph before any emitter exists ────────────────
+      # ── step 3b: the pass, DERIVED from the edges graph before any emitter exists ────────────────
       # A node with no fillings takes pass 0; a node all of whose fillers are assigned takes one more
-      # than the greatest of theirs. The assignment is a pure function of { sources, wire }, so it is
+      # than the greatest of theirs. The assignment is a pure function of { sources, edges }, so it is
       # invariant under presentation order BY CONSTRUCTION rather than by an author's discipline —
-      # which is more than a user-declared index could offer, since only the wire graph determines
+      # which is more than a user-declared index could offer, since only the edges graph determines
       # the answer and restating a derivable fact is how the two copies drift.
       #
-      # ★★ THE BOUND IS NOT DEFENSIVE PROGRAMMING. A wire cycle has no finite depth, so an unbounded
+      # ★★ THE BOUND IS NOT DEFENSIVE PROGRAMMING. An edges cycle has no finite depth, so an unbounded
       # fixpoint over one would diverge — and Nix's call-depth abort is not contained by `tryEval`.
       # Today's behaviour for a cycle is a SILENT well-formed identity; replacing a silent wrong
       # answer with an uncatchable hang is not an improvement. A node still unassigned when the bound
@@ -253,10 +253,10 @@ let
       passOf = id: passes.${id} or 0;
 
       # ── step 3c: the mint ───────────────────────────────────────────────────────────────────────
-      # One emitter per wire entry, plus one per merged node no wire entry names. Two wire entries
+      # One emitter per edges entry, plus one per merged node no edges entry names. Two edges entries
       # resolving to ONE identifier therefore arrive as two emitters of one node, which the engine's
       # own merge rule collapses when they agree and refuses BY NAME when they do not — naming both
-      # wire keys. Nothing here checks for that collision; it is the engine's rule doing the work.
+      # edges keys. Nothing here checks for that collision; it is the engine's rule doing the work.
       wiredIdentifiers = builtins.listToAttrs (
         map (w: {
           name = w.identifier;
@@ -289,9 +289,9 @@ let
       minted = scope.mintStrata ksByOrigin emitters;
 
       # ── unfilled-hole completeness guard over the MERGED requirer set (decision 7) ────────────────
-      # `wireOf` only reaches requirers that `wire` NAMES, so a merged requirer carrying a `requires`
-      # facet with NO `wire` entry would land unbound and `link` would SUCCEED silently. Drive
-      # `facets.holesOf` over EVERY merged node and demand each declared hole is covered by a `wire`
+      # `edgeEntryOf` only reaches requirers that `edges` NAMES, so a merged requirer carrying a `requires`
+      # facet with NO `edges` entry would land unbound and `link` would SUCCEED silently. Drive
+      # `facets.holesOf` over EVERY merged node and demand each declared hole is covered by an `edges`
       # entry for that node's reference.
       wiredFacetsById = prelude.listToAttrs (
         map (w: {
@@ -309,7 +309,7 @@ let
         if unfilled == [ ] then
           null
         else
-          throw "gen-link.link: aspect '${identifier}' has unwired required facet(s): ${builtins.concatStringsSep ", " unfilled}. Wire each via `wire.\"${identifier}\".<facet> = <provider-ref>`."
+          throw "gen-link.link: aspect '${identifier}' has unwired required facet(s): ${builtins.concatStringsSep ", " unfilled}. Wire each via `edges.\"${identifier}\".<facet> = <provider-ref>`."
       ) merged.idToNode;
 
       # ── step 4: resolve cross-origin references over the merged graph AS the gen-scope scope ──────
@@ -424,7 +424,7 @@ let
         };
 
       # The hole rows are a rendering of the minting run's OWN edge rows rather than a second
-      # derivation from the same wire: one row per relatum, carrying the label that keyed the
+      # derivation from the same `edges`: one row per relatum, carrying the label that keyed the
       # identity.
       manifestEntries = manifest.order (
         (map (manifestRow "includes" null) crossOriginEdges)
@@ -449,7 +449,7 @@ let
       nodes = prelude.mapAttrs (
         identifier: en: en // { inherit (minted.nodes.${identifier}) identity; }
       ) merged.idToNode;
-      # What `wire` bound, with the identity the fillings folded into.
+      # What `edges` bound, with the identity the fillings folded into.
       bound = map (
         w:
         {

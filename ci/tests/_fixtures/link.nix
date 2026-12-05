@@ -100,18 +100,18 @@ let
 
   # Every refusal is reached by forcing `.manifest`: the returned record reaches weak head normal
   # form without running a single guard, so a cell projecting anything shallower asserts nothing.
-  # A fixture below is the call's DATA, `{ sources; wire ?; }`; `federate` applies `link` to it in the
-  # P2 shape, the options (`wire`) first and the sources, the subject, last.
+  # A fixture below is the call's DATA, `{ sources; edges ?; }`; `federate` applies `link` to it in the
+  # P2 shape, the options (`edges`) first and the sources, the subject, last.
   federate = f: genLink.link (removeAttrs f [ "sources" ]) f.sources;
   linkManifest = opts: (genLink.link opts sources).manifest;
 
   wired = genLink.link {
-    wire = {
+    edges = {
       "b/apps/app".dbreq = "a/apps/media/pg";
     };
   } sources;
 
-  # The SAME federation with nothing wired: `b/apps/app` declares a `dbreq` hole and no `wire` entry
+  # The SAME federation with nothing wired: `b/apps/app` declares a `dbreq` hole and no `edges` entry
   # names it. Held as a value rather than a `linkManifest` call because the cells over it project
   # each field of the result in turn.
   unwired = genLink.link { } sources;
@@ -136,13 +136,13 @@ in
     (removeAttrs (srcOf [ "b" ] requirer) [ "keySemantics" ])
   ];
 
-  # A filling naming a facet no source declares, BESIDE the real one — the shape the wire site used
+  # A filling naming a facet no source declares, BESIDE the real one — the shape the edges site used
   # to accept: `notAFacet` type-checked vacuously (nothing declares it, so nothing is required of
   # it), became a relatum and forked `b/apps/app`'s identity. Holding the real filling alongside is
-  # what makes the control below the same wire minus one key.
+  # what makes the control below the same `edges` minus one key.
   undeclaredFilling = {
     inherit sources;
-    wire."b/apps/app" = {
+    edges."b/apps/app" = {
       dbreq = "a/apps/media/pg";
       notAFacet = "a/apps/media/pg";
     };
@@ -154,7 +154,7 @@ in
       (srcOf [ "a" ] provider)
       (srcOf [ "b" ] selfSufficient)
     ];
-    wire."b/apps/app".dbreq = "b/apps/app";
+    edges."b/apps/app".dbreq = "b/apps/app";
   };
 
   # A filling cycle across two origins: each names the other, neither can be strictly earlier.
@@ -173,12 +173,12 @@ in
         (srcOf [ "a" ] { na = node; })
         (srcOf [ "b" ] { nb = node; })
       ];
-      wire."a/na".dbreq = "b/nb";
-      wire."b/nb".dbreq = "a/na";
+      edges."a/na".dbreq = "b/nb";
+      edges."b/nb".dbreq = "a/na";
     };
 
   # The same two nodes with the cycle BROKEN — `b/nb` declares no hole, so `a/na` alone requires and
-  # the wire is well-founded. A refusal cell means nothing beside a fixture that cannot link at all.
+  # `edges` is well-founded. A refusal cell means nothing beside a fixture that cannot link at all.
   brokenCycle = {
     sources = [
       (srcOf [ "a" ] {
@@ -197,7 +197,7 @@ in
         };
       })
     ];
-    wire."a/na".dbreq = "b/nb";
+    edges."a/na".dbreq = "b/nb";
   };
 
   # A THREE-DEEP chain: `q` needs `m`, `m` needs `p`, `p` needs nothing. It links only if the pass
@@ -224,8 +224,8 @@ in
         };
       })
     ];
-    wire."c/q".dbreq = "b/m";
-    wire."b/m".dbreq = "a/p";
+    edges."c/q".dbreq = "b/m";
+    edges."b/m".dbreq = "a/p";
   };
 
   # One requirer, two holes, two fillers.
@@ -234,20 +234,20 @@ in
       (srcOf [ "a" ] provider)
       (srcOf [ "b" ] twoHoled)
     ];
-    wire."b/apps/app" = {
+    edges."b/apps/app" = {
       dbreq = "a/apps/media/pg";
       cachereq = "a/apps/media/pg";
     };
   };
 
   # ── THE REFUSAL TEXTS ──
-  # The completeness guard over the merged requirer set: a declared hole that no `wire` entry names.
+  # The completeness guard over the merged requirer set: a declared hole that no `edges` entry names.
   # It names the requirer by its federation reference and lists the facets left unfilled, then spells
   # the entry that would fill them — a refusal that names the repair rather than only the symptom.
   unwiredHoleRefusal =
     requirerRef: facets:
     "gen-link.link: aspect '${requirerRef}' has unwired required facet(s): ${builtins.concatStringsSep ", " facets}."
-    + " Wire each via `wire.\"${requirerRef}\".<facet> = <provider-ref>`.";
+    + " Wire each via `edges.\"${requirerRef}\".<facet> = <provider-ref>`.";
 
   # The vocabulary guard: a source that never passed its `keySemantics`. The refusal names the
   # ORIGIN, because that is the only coordinate a source entry has, and it spells the explicit empty
@@ -257,17 +257,17 @@ in
     "gen-link.link: source at origin '${originLabel}' declares no `keySemantics`, so its own facets — and every hole they declare — would be invisible."
     + " Declare the source's facet vocabulary, or `keySemantics = { }` if it genuinely has none.";
 
-  # The wire-site guard: a filling naming a facet that is no declared hole on the requirer. The text
+  # The edges-site guard: a filling naming a facet that is no declared hole on the requirer. The text
   # lists what IS declared, so a misspelling shows itself beside the name it missed, and it names
   # both repairs — the filling may be the mistake or the missing declaration may be.
   undeclaredHoleRefusal =
     requirerRef: identifier: facet: holes:
-    "gen-link.link: wire entry '${requirerRef}.${facet}' names no declared hole on '${identifier}' (declared: ${
+    "gen-link.link: edges entry '${requirerRef}.${facet}' names no declared hole on '${identifier}' (declared: ${
       if holes == [ ] then "none" else builtins.concatStringsSep ", " holes
     })."
     + " Declare the hole (`${facet} = { requires = [ … ]; }`, with a `category = \"facet\"` keySemantics entry) or drop the filling.";
 
-  # The federation-membership guard: a `wire` reference naming something the merged graph does not
+  # The federation-membership guard: an `edges` reference naming something the merged graph does not
   # carry. `what` names the reference's ROLE, so one text serves the requirer and the filler.
   unknownTargetRefusal =
     what: identifier:

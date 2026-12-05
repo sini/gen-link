@@ -5,7 +5,7 @@
 # each: a declared hole nothing wired is an authoring omission, a reference naming nothing in the
 # federation is a coordinate or a missing source. THAT each refuses is a boolean and `tryEval` can
 # assert it — and the suite already does, at `link.test-unwired-required-facet-throws` and
-# `link.test-absent-wire-target-throws`. WHICH one refused is a claim about the message, and
+# `link.test-absent-edges-target-throws`. WHICH one refused is a claim about the message, and
 # `tryEval` returns `{ success, value }` and discards the text, so a pair of booleans is equally
 # satisfied by a construction with one refusal in it and a reworded message regresses nothing any
 # cell reads. `expectedError` is the assertion for that, and this is where it goes.
@@ -53,7 +53,7 @@ let
     undeclaredHoleRefusal
     ;
 
-  # A fixture is the call's data, `{ sources; wire ?; }`: the sources are the subject, the rest the options.
+  # A fixture is the call's data, `{ sources; edges ?; }`: the sources are the subject, the rest the options.
   manifestOf = f: (genLink.link (removeAttrs f [ "sources" ]) f.sources).manifest;
 
   # The message, pinned to the byte. nixpkgs' metacharacter set is the one the pattern is read under.
@@ -123,15 +123,15 @@ let
         };
       })
     ];
-    wire."b/apps/app".dbreq = "a/apps/media/pg";
+    edges."b/apps/app".dbreq = "a/apps/media/pg";
   };
 in
 {
   config.flake.testsError.link-refusals = {
     # ── THE COMPLETENESS GUARD, BY ITS OWN TEXT ──
-    # `b/apps/app` declares a `dbreq` hole and no `wire` entry names it. Reaching every merged
-    # requirer rather than only the ones `wire` mentions is the whole point of this guard: a
-    # requirer nothing wires is exactly the one a wire-driven walk cannot see, and without the
+    # `b/apps/app` declares a `dbreq` hole and no `edges` entry names it. Reaching every merged
+    # requirer rather than only the ones `edges` mentions is the whole point of this guard: a
+    # requirer nothing wires is exactly the one an edges-driven walk cannot see, and without the
     # guard `link` returns a manifest that is silently short of an edge.
     test-an-unwired-hole-names-the-aspect-the-facet-and-the-repair = {
       expr = linkManifest { };
@@ -147,11 +147,11 @@ in
     # their own string back rather than only a value they cannot reverse.
     test-a-filler-outside-the-federation-names-the-reference = {
       expr = linkManifest {
-        wire."b/apps/app".dbreq = "a/nonexistent";
+        edges."b/apps/app".dbreq = "a/nonexistent";
       };
       expectedError = {
         type = "ThrownError";
-        msg = exactly (unknownTargetRefusal "wire filler 'a/nonexistent'" "a/nonexistent");
+        msg = exactly (unknownTargetRefusal "edges filler 'a/nonexistent'" "a/nonexistent");
       };
     };
 
@@ -204,7 +204,7 @@ in
       };
     };
     # Within a pass there is no order, so the members of a cycle are ordered by their own declared
-    # strings rather than by the order the wire was written in — which is what makes the refusal a
+    # strings rather than by the order `edges` was written in — which is what makes the refusal a
     # property of the program instead of of its presentation.
     test-a-filling-cycle-refuses-by-name = {
       expr = manifestOf fixtures.cycle;
@@ -329,9 +329,16 @@ in
       test-entry-option-on-the-record = thrown (genLink.entry { } (row // { via = "dbreq"; })) (
         refusals.guardedField "gen-link.entry" "gen-link.entry" "via"
       );
-      test-link-unknown = thrown (genLink.link { notAnOption = 1; }) (unknown "gen-link.link" [ "wire" ]);
+      test-link-unknown = thrown (genLink.link { notAnOption = 1; }) (
+        unknown "gen-link.link" [ "edges" ]
+      );
       test-link-old-one-record-shape = thrown (genLink.link { sources = [ ]; }) (
-        refusals.unknownOption "gen-link.link" [ "wire" ] "sources"
+        refusals.unknownOption "gen-link.link" [ "edges" ] "sources"
+      );
+      # Row 19 (den-hoag-7gp66 P3, rule F): `link`'s option `wire` is renamed `edges` and carries no
+      # alias, so the old name is refused by name like any other unknown option.
+      test-link-renamed-option-wire-is-refused-by-name = thrown (genLink.link { wire = { }; }) (
+        refusals.unknownOption "gen-link.link" [ "edges" ] "wire"
       );
       test-link-source-unknown = thrown (genLink.link { } [ (src // { notAnOption = 1; }) ]) (
         unknown "gen-link.link (a source)" [
@@ -344,20 +351,20 @@ in
       test-link-source-bad-origin = thrown (genLink.link { } [
         (src // { origin = "a"; })
       ]) "gen-link.link: got string, expected an origin (a list of strings)";
-      # B2 (b): a declaration handed to `wire` is refused by `link`, not by `keyRef` beneath it.
-      test-wire-declaration-refused-as-link =
+      # B2 (b): a declaration handed to `edges` is refused by `link`, not by `keyRef` beneath it.
+      test-edges-declaration-refused-as-link =
         thrown
           (linkManifest {
-            wire."b/apps/app".dbreq = src.registry.apps.media.pg;
+            edges."b/apps/app".dbreq = src.registry.apps.media.pg;
           })
-          "gen-link.link: wire filler at 'b/apps/app.dbreq' is a declaration; a wire filler is an identifier: an origin-qualified reference string (\"<origin>/<path>\") or { origin; path; }";
+          "gen-link.link: edges filler at 'b/apps/app.dbreq' is a declaration; an edges filler is an identifier: an origin-qualified reference string (\"<origin>/<path>\") or { origin; path; }";
       # R6: the capability refusal `link` reaches names `link`, the door the caller invoked.
       test-link-reached-capability-names-link = thrown (manifestOf underProvided) "gen-link.link: edge 'b/apps/app#dbreq <- a/apps/media/pg' fails capability — provider missing required tag(s): admin (provides: read, write)";
 
       # den-hoag-7gp66 P1 residue, item 1: keyRef's own malformed-reference-string refusal, reached
-      # through a `wire` KEY, named `gen-link.link` (R6) rather than `gen-aspects.keyRef` beneath it.
-      test-link-malformed-wire-key-names-link =
-        thrown (linkManifest { wire."///".dbreq = "a/apps/media/pg"; })
+      # through an `edges` KEY, named `gen-link.link` (R6) rather than `gen-aspects.keyRef` beneath it.
+      test-link-malformed-edges-key-names-link =
+        thrown (linkManifest { edges."///".dbreq = "a/apps/media/pg"; })
           "gen-link.link: got the string \"///\", which has no non-empty segment, expected a reference: an origin-qualified string (\"<origin>/<path>\") or { path; origin ? [ ]; }, each a \"/\"-joined string or a list of strings";
 
       # den-hoag-7gp66 P1 residue, item 2a: the SAME capability refusal as
@@ -371,7 +378,7 @@ in
           (manifestOf (
             underProvided
             // {
-              wire."b/apps/app".dbreq = {
+              edges."b/apps/app".dbreq = {
                 origin = [ "a" ];
                 path = [
                   "apps"
@@ -388,16 +395,16 @@ in
         "not-a-list"
       ) "gen-link.link: 'sources' is string, expected a list";
 
-      # den-hoag-7gp66 P1 residue, item 2c: a non-set `wire.<requirerRef>` aborted inside `mapAttrs`
+      # den-hoag-7gp66 P1 residue, item 2c: a non-set `edges.<requirerRef>` aborted inside `mapAttrs`
       # before the fix.
-      test-link-non-set-wire-entry-names-link =
+      test-link-non-set-edges-entry-names-link =
         thrown
           (genLink.link {
-            wire = {
+            edges = {
               "b/apps/app" = "not-a-set";
             };
           } fixtures.sources).manifest
-          "gen-link.link: wire entry 'b/apps/app' is string, expected a set of { <facet> = <filler>; }";
+          "gen-link.link: edges entry 'b/apps/app' is string, expected a set of { <facet> = <filler>; }";
     };
 
   # ── AN ORIGIN THAT IS NOT A LIST OF STRINGS ── (den-hoag-bkdkg)

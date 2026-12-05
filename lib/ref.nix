@@ -9,7 +9,7 @@ let
   selfName = "self";
 
   # keyRef's own malformed-reference-string refusals name gen-aspects (den-hoag-7gp66 P1 residue,
-  # R6 defect): a caller who reaches it through a gen-link door — `link`'s wire keys, `normalize`'s
+  # R6 defect): a caller who reaches it through a gen-link door — `link`'s edges keys, `normalize`'s
   # by-key includes — made the mistake at that door, not inside keyRef. Pre-validate the SAME shape
   # keyRef accepts and refuse under the calling door first (same move as `contract.capability`'s
   # pre-computed `missing`); once validated, keyRef cannot fail here and stays the arbiter for
@@ -90,7 +90,7 @@ let
   # ADR-0016 ruling 5 separates IDENTIFIER — the name a node carries as a vertex, what an edge
   # endpoint names, what an emitter writes when it names a relatum — from IDENTITY, the derived
   # content-address. The identifier of a federation node is its origin-qualified reference: the same
-  # string a `wire` key is written in, the same string `parseRef` consumes, and the same string
+  # string an `edges` key is written in, the same string `parseRef` consumes, and the same string
   # `normalize` already builds behind the `@ref:` prefix. It is not invented here — it is the name
   # this library was already speaking, promoted from a rendering to the addressing.
   #
