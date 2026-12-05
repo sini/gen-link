@@ -186,8 +186,8 @@ in
       "c/q<-b/m"
     ];
   };
-  # The pass is a function of the wire GRAPH, so it is invariant under the order the sources and the
-  # wire entries were presented in — by construction rather than by an author's discipline. A
+  # The pass is a function of the edges GRAPH, so it is invariant under the order the sources and the
+  # edges entries were presented in — by construction rather than by an author's discipline. A
   # user-declared index would be invariant only if every author got it right.
   flake.tests.minting.test-identities-are-invariant-under-presentation-order = {
     expr =

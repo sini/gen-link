@@ -1,4 +1,4 @@
-# gen-link demo logic — federate two toy collections that both define `apps/media/pg`, wire a
+# gen-link demo logic — federate two toy collections that both define `apps/media/pg`, fill a
 # facet-require in collection B to a capability provider in collection A, and read the diffable
 # resolution manifest. A function of the constructed libs; both ./flake.nix and the ci test apply it.
 {
@@ -77,7 +77,7 @@ let
     genLink.link
       {
         # fill B/app's `dbreq` hole with A's postgres provider (provides read,write ⊇ read).
-        wire."b/apps/app".dbreq = "a/apps/media/pg";
+        edges."b/apps/app".dbreq = "a/apps/media/pg";
       }
       [
         {

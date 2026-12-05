@@ -1,6 +1,6 @@
 # Resolution manifest (design Resolved decision 1 + §Architecture): a PURE returned value recording
 # every cross-origin edge federation bound — each endpoint under its IDENTIFIER and its node KIND,
-# plus the wire that produced it (the flake.lock pattern, Dolstra 2006). Diffable; gen-link writes
+# plus the edges that produced it (the flake.lock pattern, Dolstra 2006). Diffable; gen-link writes
 # NOTHING to disk (a consumer may serialize a gen-link.lock, out of scope here).
 #
 # ── WHAT A ROW CARRIES, AND WHY IT CARRIES EXACTLY THIS ──

@@ -61,7 +61,7 @@ let
   result =
     genLink.link
       {
-        wire = {
+        edges = {
           "b/apps/app".dbreq = "a/apps/media/pg";
         };
       }
@@ -80,16 +80,16 @@ let
   holeEntries = builtins.filter (e: e.kind == "hole") result.manifest;
   includeEntries = builtins.filter (e: e.kind == "includes") result.manifest;
   appIdentifier = "b/apps/app";
-  # ★ THE REQUIRER HERE HAS TO BE A REAL ONE. This used to wire `a/apps/media/pg` — a pure PROVIDER,
-  # which declares no `dbreq` hole — and the wire site now refuses that before it ever resolves the
+  # ★ THE REQUIRER HERE HAS TO BE A REAL ONE. This used to fill `a/apps/media/pg` — a pure PROVIDER,
+  # which declares no `dbreq` hole — and the edges site now refuses that before it ever resolves the
   # filler, so the cell below would have stayed green while measuring the undeclared-hole refusal
   # under a name that says absent target. `b/apps/app` declares the hole, so the only defect left in
   # this federation is the filler naming a coordinate nothing carries. (Measured: the provider form
-  # answers `wire entry 'a/apps/media/pg.dbreq' names no declared hole … (declared: none)`.)
-  badWire = builtins.tryEval (
+  # answers `edges entry 'a/apps/media/pg.dbreq' names no declared hole … (declared: none)`.)
+  badEdges = builtins.tryEval (
     (genLink.link
       {
-        wire = {
+        edges = {
           "b/apps/app".dbreq = "a/nonexistent";
         };
       }
@@ -107,11 +107,11 @@ let
       ]
     ).manifest
   );
-  # A MERGED requirer (b/apps/app carries the `dbreq` requires-hole) with NO `wire` entry at all.
+  # A MERGED requirer (b/apps/app carries the `dbreq` requires-hole) with NO `edges` entry at all.
   # Both sources are present so the cross-origin `includes` resolves — the ONLY defect is the
   # unwired hole. Decision 7 demands a loud, named error, not a silent unbound success.
   unwiredRequirer = builtins.tryEval (
-    # deliberately no `wire`: b/apps/app#dbreq is left unfilled.
+    # deliberately no `edges`: b/apps/app#dbreq is left unfilled.
     (genLink.link { } [
       {
         registry = regA.config.aspects;
@@ -162,7 +162,7 @@ let
     ];
   };
   # The requirer is parameterised by the keys it includes and by nothing else — the class, the
-  # hole and the wire below are held identical — so the two readings differ in the second include
+  # hole and the edges below are held identical — so the two readings differ in the second include
   # and not in a second hand-written fixture.
   requirerIncluding =
     keys:
@@ -184,7 +184,7 @@ let
       builtins.deepSeq
         (genLink.link
           {
-            wire = {
+            edges = {
               "b/apps/app".dbreq = "a/apps/media/pg";
             };
           }
@@ -262,8 +262,8 @@ in
       "write"
     ];
   };
-  flake.tests.link.test-absent-wire-target-throws = {
-    expr = badWire.success;
+  flake.tests.link.test-absent-edges-target-throws = {
+    expr = badEdges.success;
     expected = false;
   };
   # A node including TWO providing aspects asks the engine for one datum from two distinct
@@ -339,7 +339,7 @@ in
   };
   # ★ THE CONTROL, AND IT IS THE SAME WIRE MINUS ONE KEY. The declared filling still binds and still
   # arrives as the relatum that keys the identity — so the refusal above is the undeclared name and
-  # not the wire site rejecting fillings generally. (`minting.test-every-merged-node-carries-an-
+  # not the edges site rejecting fillings generally. (`minting.test-every-merged-node-carries-an-
   # identity` is the standing control that the identity itself still mints from these relata.)
   flake.tests.link.test-control-a-declared-hole-filling-still-binds = {
     expr = (builtins.head fixtures.wired.bound).relata;
