@@ -3,7 +3,7 @@
 #   1. normalize + origin-rewrite each source          (normalize + rewrite; rides gen-scope gmap)
 #   2. disjoint union                                   (union; gen-scope overlay)
 #   3. type-check each wired facet, then MINT the whole federation in staged passes (contract; scope)
-#   4. resolve cross-origin references over merged graph AS scope (gen-scope buildRoots/eval +
+#   4. resolve cross-origin references over merged graph AS scope (gen-scope mkRoots/eval +
 #      gen-view referenceResolution, whose query authority is that same gen-scope)
 #   5. record the manifest                              (manifest)
 # The importing flake joins as a source too (origin [] surfaced as `self`), so `self/*` resolves.
@@ -318,14 +318,14 @@ let
         acc: e: acc // { ${e.from} = (acc.${e.from} or [ ]) ++ [ e.to ]; }
       ) { } merged.graph.edges;
       # ── gen-scope's ENTRY RECORD ──
-      # `buildRoots` returns `{ nodes, nodeOrder }` — the node set together with its DECLARED
+      # `mkRoots` returns `{ nodes, nodeOrder }` — the node set together with its DECLARED
       # vertex order — and every evaluator entry takes that whole record rather than a bare node
       # map. The two are near-indistinguishable to a caller and catastrophically different to an
       # enumerating read: handed a bare map, `allNodes` and friends answer with the record's own
       # key names and only a lookup of a known id is loud. Making the record the input TYPE is what
       # makes that call unwritable, so this library passes the record through rather than unwrapping
       # it. (`buildNodes` is a tombstone that says the same thing.)
-      scopeRoots = scope.buildRoots {
+      scopeRoots = scope.mkRoots {
         importGraph = merged.graph;
         # each node's decls carry its capability PROVIDES so the forward query resolves a requirer
         # (which provides nothing => local null) THROUGH its include edge to the provider.

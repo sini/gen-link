@@ -26,7 +26,7 @@ in
     expected = 2;
   };
   flake.tests.union.test-both-in-graph = {
-    expr = builtins.all (id: builtins.elem id u.graph.vertices) pgIds;
+    expr = builtins.all (id: builtins.elem id u.graph.nodes) pgIds;
     expected = true;
   };
 }

@@ -224,7 +224,7 @@ in
   # never a store path, which no anonymous module's anchor carries.
   config.flake.testsError.rewrite-refusals = {
     test-dangling-includes-message-names-the-entry = {
-      expr = stampedDangling.graph.vertices;
+      expr = stampedDangling.graph.nodes;
       expectedError = {
         type = "ThrownError";
         msg =
@@ -244,7 +244,7 @@ in
     # is the half that says the message names the bare string exactly as written, not a synthesized
     # key — the tell that a bare-string includes entry is a REFERENCE (den-hoag-2zjg1), not content.
     test-barestring-dangling-message-names-the-entry = {
-      expr = stampedBareStringDangling.graph.vertices;
+      expr = stampedBareStringDangling.graph.nodes;
       expectedError = {
         type = "ThrownError";
         msg = exactly (unresolvedIdentifierRefusal "gen-link.normalize" "no-such-sibling");

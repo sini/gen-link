@@ -100,7 +100,7 @@ let
 in
 {
   flake.tests.rewrite.test-vertices-are-identifiers = {
-    expr = builtins.elem mainId stamped.graph.vertices && builtins.elem helperId stamped.graph.vertices;
+    expr = builtins.elem mainId stamped.graph.nodes && builtins.elem helperId stamped.graph.nodes;
     expected = true;
   };
   flake.tests.rewrite.test-byvalue-edge-relabeled = {
@@ -126,8 +126,8 @@ in
             helper = "helper-renamed";
           };
         } [ "x" ] norm;
-        oldGone = !(builtins.elem helperId aliased.graph.vertices);
-        newAppeared = builtins.any (v: !(builtins.elem v stamped.graph.vertices)) aliased.graph.vertices;
+        oldGone = !(builtins.elem helperId aliased.graph.nodes);
+        newAppeared = builtins.any (v: !(builtins.elem v stamped.graph.nodes)) aliased.graph.nodes;
       in
       {
         inherit oldGone newAppeared;
@@ -151,8 +151,8 @@ in
             helper = "helper-two";
           };
         } [ "x" ] norm;
-        h1 = builtins.filter (v: !(builtins.elem v stamped.graph.vertices)) s1.graph.vertices;
-        h2 = builtins.filter (v: !(builtins.elem v stamped.graph.vertices)) s2.graph.vertices;
+        h1 = builtins.filter (v: !(builtins.elem v stamped.graph.nodes)) s1.graph.nodes;
+        h2 = builtins.filter (v: !(builtins.elem v stamped.graph.nodes)) s2.graph.nodes;
       in
       (builtins.head h1) != (builtins.head h2);
     expected = true;
@@ -163,7 +163,7 @@ in
   # `ci/tests-error.nix`, where `nix-unit`'s `expectedError` — not `tryEval`, which discards the
   # thrown text — is the assertion for a claim about a message.
   flake.tests.rewrite.test-dangling-includes-refuses-by-name = {
-    expr = (builtins.tryEval (builtins.deepSeq stampedDangling.graph.vertices "ok")).success;
+    expr = (builtins.tryEval (builtins.deepSeq stampedDangling.graph.nodes "ok")).success;
     expected = false;
   };
   # A BARE-STRING includes entry names a by-key edge — the SAME shape as the by-value case above
@@ -178,14 +178,14 @@ in
   # A bare-string includes entry naming no sibling key refuses through the SAME lookup as
   # `regDangling` (an anonymous `{ }`) — no new refusal code, per the spec.
   flake.tests.rewrite.test-barestring-dangling-refuses-by-name = {
-    expr = (builtins.tryEval (builtins.deepSeq stampedBareStringDangling.graph.vertices "ok")).success;
+    expr = (builtins.tryEval (builtins.deepSeq stampedBareStringDangling.graph.nodes "ok")).success;
     expected = false;
   };
   # The ordinary fixture never sees the dangling one — a fixture-isolation regression would show up
   # here as a broken orphan check on `stamped`, not as this cell just staying green by accident.
   flake.tests.rewrite.test-orphan-does-not-shadow-a-real-node = {
     expr = builtins.tryEval (
-      builtins.elem mainId stamped.graph.vertices && builtins.elem helperId stamped.graph.vertices
+      builtins.elem mainId stamped.graph.nodes && builtins.elem helperId stamped.graph.nodes
     );
     expected = {
       success = true;

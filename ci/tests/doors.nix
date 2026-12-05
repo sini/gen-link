@@ -67,7 +67,7 @@ let
     originStamp = {
       optional = [ "alias" ];
       apply = f: f [ "x" ] norm;
-      observe = r: r.graph.vertices;
+      observe = r: r.graph.nodes;
       opt.alias."apps/media/pg" = "apps/media/postgres";
     };
     entry = {
@@ -242,7 +242,7 @@ in
         let
           stampX = genLink.originStamp { } [ "x" ];
         in
-        map (s: builtins.length (stampX s).graph.vertices) [
+        map (s: builtins.length (stampX s).graph.nodes) [
           norm
           (genLink.normalize { })
         ];

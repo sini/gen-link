@@ -115,11 +115,11 @@ in
   flake.tests.identifier.test-overriding-the-key-attribute-does-not-rename-the-vertex = {
     expr =
       builtins.elem "x/helper"
-        (stampTampered (n: n // { key = "totally/different"; })).graph.vertices;
+        (stampTampered (n: n // { key = "totally/different"; })).graph.nodes;
     expected = true;
   };
   flake.tests.identifier.test-overriding-the-name-does-not-rename-the-vertex = {
-    expr = builtins.elem "x/helper" (stampTampered (n: n // { name = "renamed"; })).graph.vertices;
+    expr = builtins.elem "x/helper" (stampTampered (n: n // { name = "renamed"; })).graph.nodes;
     expected = true;
   };
   # POSITIVE CONTROL: the declared path moved (with the chain that renders it, which must agree or
@@ -139,7 +139,7 @@ in
               aspect-chain = [ "elsewhere" ];
             };
           }
-        )).graph.vertices;
+        )).graph.nodes;
     expected = false;
   };
 

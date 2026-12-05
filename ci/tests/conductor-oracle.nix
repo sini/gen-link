@@ -1,5 +1,5 @@
 # THE conductor oracle (design §Testing). Exercises gen-aspects (key/keyRef), gen-scope (overlay/gmap
-# + buildRoots/eval + mintStrata), gen-view (referenceResolution), gen-algebra (assertSatisfies), gen-schema
+# + mkRoots/eval + mintStrata), gen-view (referenceResolution), gen-algebra (assertSatisfies), gen-schema
 # (hashIdentity, reached THROUGH the minting entry), gen-view (viewRelation) in ONE chain. A stub in
 # any breaks it.
 {
