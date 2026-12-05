@@ -337,7 +337,7 @@ in
     expr = links fixtures.undeclaredFilling;
     expected = false;
   };
-  # ★ THE CONTROL, AND IT IS THE SAME WIRE MINUS ONE KEY. The declared filling still binds and still
+  # ★ THE CONTROL, AND IT IS THE SAME `edges` MINUS ONE KEY. The declared filling still binds and still
   # arrives as the relatum that keys the identity — so the refusal above is the undeclared name and
   # not the edges site rejecting fillings generally. (`minting.test-every-merged-node-carries-an-
   # identity` is the standing control that the identity itself still mints from these relata.)
