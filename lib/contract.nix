@@ -59,6 +59,4 @@ in
     checkCapability
     checkRefined
     ;
-  # exposed for tests: the record `has` predicate.
-  _recordHas = record.has;
 }

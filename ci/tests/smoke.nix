@@ -1,7 +1,7 @@
 { genLink, ... }:
 {
   flake.tests.smoke.test-lib-evaluates = {
-    expr = genLink._scaffold;
+    expr = genLink ? link;
     expected = true;
   };
 }

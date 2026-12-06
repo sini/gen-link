@@ -2,6 +2,7 @@
   genLink,
   genSchema,
   genMerge,
+  genAlgebra,
   ...
 }:
 let
@@ -20,7 +21,7 @@ let
 in
 {
   flake.tests.contract.test-capability-satisfied-returns-record = {
-    expr = genLink._recordHas "read" ok && genLink._recordHas "write" ok;
+    expr = genAlgebra.record.has "read" ok && genAlgebra.record.has "write" ok;
     expected = true;
   };
   flake.tests.contract.test-capability-unsatisfied-throws = {

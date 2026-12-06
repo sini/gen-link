@@ -48,14 +48,12 @@ let
   };
 in
 {
-  _scaffold = true;
   inherit (ref)
     parseRef
     originLabel
     renderOrigin
     ;
   inherit (normalize) normalize;
-  _hasRefPrefix = normalize.hasRefPrefix;
   inherit (rewrite) originStamp;
   inherit (union) disjointUnion;
   inherit (facets)
@@ -65,7 +63,6 @@ in
     contractOf
     ;
   inherit (contract) checkCapability checkRefined;
-  _recordHas = contract._recordHas;
   inherit (link) link;
   inherit (manifest) entry order;
 }
