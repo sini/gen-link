@@ -1,4 +1,4 @@
-# THE DOOR CHECKS (den-hoag-7gp66 P2 — `prelude.door`, R7 argument structure / R5 field closure) —
+# THE DOOR CHECKS (`prelude.door`, R7 argument structure / R5 field closure) —
 # every published step of gen-link that takes a RECORD catches its own violations, at its own
 # application, catchably.
 #
@@ -186,7 +186,7 @@ in
       };
       expected = perOptions (_: _: true);
     };
-    # Row 19 (den-hoag-7gp66 P3, rule F): `link`'s option `wire` is renamed `edges` and carries no
+    # `link`'s option `wire` is renamed `edges` and carries no
     # alias, so the old name is refused at the options application, catchably.
     test-the-renamed-option-wire-is-refused-at-the-application = {
       expr = firesAtApplication (genLink.link { wire = { }; });
@@ -329,7 +329,7 @@ in
       };
     };
 
-    # den-hoag-7gp66 P1 residue: three pre-existing UNCATCHABLE aborts reached through `link`, each
+    # Three pre-existing UNCATCHABLE aborts reached through `link`, each
     # now a NAMED, catchable refusal (message pinned in `ci/tests-error.nix`'s `doors`) — or, for the
     # structured filler, simply no longer forced through a raw-value string interpolation at all.
     test-link-residue = {

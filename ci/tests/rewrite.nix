@@ -59,7 +59,7 @@ let
   normDangling = genLink.normalize regDangling.config.aspects;
   stampedDangling = genLink.originStamp { } [ "x" ] normDangling;
 
-  # A BARE-STRING includes entry (den-hoag-zxgan): the same by-key edge shape as by-value, so a
+  # A BARE-STRING includes entry: the same by-key edge shape as by-value, so a
   # sound one names an edge and a dangling one refuses through the SAME `rewrite.originStamp`
   # lookup as `regDangling` above — no new refusal code. Two isolated fixtures for the same reason
   # `regDangling` is isolated: a dangling edge refuses the whole `originStamp` call.

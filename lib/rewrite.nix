@@ -99,7 +99,7 @@ let
       inherit graph idToNode;
     };
 
-  # `originStamp { alias ?; } origin normalized` (den-hoag-7gp66 P2, rules 2 and 4). The one option,
+  # `originStamp { alias ?; } origin normalized`. The one option,
   # `alias`, is a closed options set first, a `prelude.door` refused by name and catchably at
   # `originStamp opts`'s own WHNF. The origin is configuration and the normalized graph the subject the
   # stamp relabels, so `originStamp { } origin` is an injection mapped over subgraphs. The result is a

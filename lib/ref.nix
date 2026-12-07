@@ -8,7 +8,7 @@
 let
   selfName = "self";
 
-  # keyRef's own malformed-reference-string refusals name gen-aspects (den-hoag-7gp66 P1 residue,
+  # keyRef's own malformed-reference-string refusals name gen-aspects (an
   # R6 defect): a caller who reaches it through a gen-link door — `link`'s edges keys, `normalize`'s
   # by-key includes — made the mistake at that door, not inside keyRef. Pre-validate the SAME shape
   # keyRef accepts and refuse under the calling door first (same move as `contract.capability`'s

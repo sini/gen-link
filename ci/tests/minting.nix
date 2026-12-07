@@ -109,7 +109,7 @@ in
     ];
   };
   # The kind is READ from the minting run rather than defaulted: `entry` takes both as REQUIRED
-  # fields. The cell reads the door's published CONTRACT, as data (den-hoag-7gp66 P2, rule 1): the
+  # fields. The cell reads the door's published CONTRACT, as data: the
   # options step and, under `next`, the record step behind it. It says exactly which fields a caller
   # may omit: `via` alone, which is an option and never a field of the record.
   flake.tests.minting.test-both-endpoint-kinds-are-required-fields = {

@@ -40,7 +40,7 @@ let
         builtins.concatStringsSep "; " (map (v: v.message) violations)
       }";
 
-  # Both published doors are POSITIONAL (den-hoag-7gp66 P2, rule 4): their arity is structural and no
+  # Both published doors are POSITIONAL: their arity is structural and no
   # record check remains. Each takes the edge name, then the contract, then the subject, which is the
   # order of the authority it sequences: `checkRefined edgeName refinedType value` is gen-schema's
   # `checkRefinements fieldPath type value`, and `checkCapability edgeName requires provides` is

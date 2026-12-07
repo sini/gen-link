@@ -58,7 +58,7 @@
       emptyRender = "self";
     };
   };
-  # A wrong-typed origin is REFUSED, catchably (den-hoag-bkdkg); before the guard each aborted past
+  # A wrong-typed origin is REFUSED, catchably; before the guard each aborted past
   # `tryEval`, crashing this cell. The message is pinned in `ci/tests-error.nix`. The last two arms
   # are the controls.
   flake.tests.ref.test-wrong-typed-origin-refused-catchably = {

@@ -59,7 +59,7 @@ let
   # The message, pinned to the byte. nixpkgs' metacharacter set is the one the pattern is read under.
   exactly = msg: "^" + lib.escapeRegex msg + "$";
   # gen-prelude's refusal text, composed with this library's own literal door, field and accepted
-  # set (den-hoag-7jltk): every assertion kept, none of gen-prelude's wording copied.
+  # set: every assertion kept, none of gen-prelude's wording copied.
   inherit (genPrelude) refusals;
 
   # ── `rewrite.originStamp`'s DANGLING-INCLUDES REFUSAL ──
@@ -90,7 +90,7 @@ let
     origin: k:
     "gen-link.rewrite: an includes entry in origin '${origin}' names '${k}', which is not a key in this source's registry (check the includes entry naming it, or that a node with this key exists)";
 
-  # A BARE-STRING includes entry naming no sibling key (den-hoag-zxgan): same fixture as
+  # A BARE-STRING includes entry naming no sibling key: same fixture as
   # `ci/tests/rewrite.nix`'s `regBareStringDangling`. A bare string is an identifier, so it resolves
   # through `prelude.resolve` and is refused there, naming the string AS WRITTEN and the door called.
   regBareStringDangling = mkAspectRegistry {
@@ -218,7 +218,7 @@ in
   # ── THE DANGLING INCLUDES ENTRY, BY ITS OWN TEXT ──
   # `ci/tests/rewrite.nix`'s `test-dangling-includes-refuses-by-name` is the boolean half of this
   # claim; this is the half that says WHICH entry the refusal names. An inline entry is an anonymous
-  # declaration (den-hoag-8hlo3): its key is `orphan/includes/` and its declaration address, here an
+  # declaration: its key is `orphan/includes/` and its declaration address, here an
   # anonymous module's `a:<i>` anchor and the option path to the list position. The cell reads the
   # sentence, the owner and that address's shape, never the module index (gen-aspects' to number) and
   # never a store path, which no anonymous module's anchor carries.
@@ -242,7 +242,7 @@ in
     };
     # `ci/tests/rewrite.nix`'s `test-barestring-dangling-refuses-by-name` is the boolean half; this
     # is the half that says the message names the bare string exactly as written, not a synthesized
-    # key — the tell that a bare-string includes entry is a REFERENCE (den-hoag-2zjg1), not content.
+    # key — the tell that a bare-string includes entry is a REFERENCE, not content.
     test-barestring-dangling-message-names-the-entry = {
       expr = stampedBareStringDangling.graph.nodes;
       expectedError = {
@@ -267,7 +267,7 @@ in
     };
   };
 
-  # den-hoag-7gp66 P2: the doors' refusals, message pinned on the real path, and the
+  # The doors' refusals, message pinned on the real path, and the
   # refusals `link` reaches named as `gen-link.link` (R6).
   config.flake.testsError.doors =
     let
@@ -296,7 +296,7 @@ in
       src = builtins.head fixtures.sources;
     in
     {
-      # den-hoag-7gp66 P2: `checkCapability` and `checkRefined` are positional, so a missing operand is
+      # `checkCapability` and `checkRefined` are positional, so a missing operand is
       # structural arity and carries no golden; the capability refusal itself still names the door.
       test-check-capability-refusal-names-the-door =
         thrown (genLink.checkCapability "e" [ "admin" ] [ "read" ])
@@ -335,7 +335,7 @@ in
       test-link-old-one-record-shape = thrown (genLink.link { sources = [ ]; }) (
         refusals.unknownOption "gen-link.link" [ "edges" ] "sources"
       );
-      # Row 19 (den-hoag-7gp66 P3, rule F): `link`'s option `wire` is renamed `edges` and carries no
+      # `link`'s option `wire` is renamed `edges` and carries no
       # alias, so the old name is refused by name like any other unknown option.
       test-link-renamed-option-wire-is-refused-by-name = thrown (genLink.link { wire = { }; }) (
         refusals.unknownOption "gen-link.link" [ "edges" ] "wire"
@@ -361,13 +361,13 @@ in
       # R6: the capability refusal `link` reaches names `link`, the door the caller invoked.
       test-link-reached-capability-names-link = thrown (manifestOf underProvided) "gen-link.link: edge 'b/apps/app#dbreq <- a/apps/media/pg' fails capability — provider missing required tag(s): admin (provides: read, write)";
 
-      # den-hoag-7gp66 P1 residue, item 1: keyRef's own malformed-reference-string refusal, reached
+      # keyRef's own malformed-reference-string refusal, reached
       # through an `edges` KEY, named `gen-link.link` (R6) rather than `gen-aspects.keyRef` beneath it.
       test-link-malformed-edges-key-names-link =
         thrown (linkManifest { edges."///".dbreq = "a/apps/media/pg"; })
           "gen-link.link: got the string \"///\", which has no non-empty segment, expected a reference: an origin-qualified string (\"<origin>/<path>\") or { path; origin ? [ ]; }, each a \"/\"-joined string or a list of strings";
 
-      # den-hoag-7gp66 P1 residue, item 2a: the SAME capability refusal as
+      # The SAME capability refusal as
       # `test-link-reached-capability-names-link`, over the SAME edge, but with the filler written as
       # a structured `{ origin; path; }` rather than a string. Before the fix this aborted uncatchably
       # inside `"${filler}"` (edgeName's string interpolation, forced only on this failing path) —
@@ -390,12 +390,12 @@ in
           ))
           "gen-link.link: edge 'b/apps/app#dbreq <- a/apps/media/pg' fails capability — provider missing required tag(s): admin (provides: read, write)";
 
-      # den-hoag-7gp66 P1 residue, item 2b: a non-list `sources` aborted inside `map` before the fix.
+      # A non-list `sources` aborted inside `map` before the fix.
       test-link-non-list-sources-names-link = thrown (genLink.link { }
         "not-a-list"
       ) "gen-link.link: 'sources' is string, expected a list";
 
-      # den-hoag-7gp66 P1 residue, item 2c: a non-set `edges.<requirerRef>` aborted inside `mapAttrs`
+      # A non-set `edges.<requirerRef>` aborted inside `mapAttrs`
       # before the fix.
       test-link-non-set-edges-entry-names-link =
         thrown
@@ -407,7 +407,7 @@ in
           "gen-link.link: edges entry 'b/apps/app' is string, expected a set of { <facet> = <filler>; }";
     };
 
-  # ── AN ORIGIN THAT IS NOT A LIST OF STRINGS ── (den-hoag-bkdkg)
+  # ── AN ORIGIN THAT IS NOT A LIST OF STRINGS ──
   # Each aborted inside `concatStringsSep` before the guard (`cannot coerce a set to a string`).
   config.flake.testsError.origin-refusals =
     let

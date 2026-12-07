@@ -28,7 +28,7 @@
 # and that must be a refusal rather than a guess.
 { prelude }:
 let
-  # `entry { via ?; } { kind; from; fromKind; to; toKind; }` (den-hoag-7gp66 P2, rules 1, 2 and 5).
+  # `entry { via ?; } { kind; from; fromKind; to; toKind; }`.
   # The one option, `via`, is a closed options set first. The five operands are ONE keyed record: the
   # door constructs a row and transforms nothing, so no operand is a subject (rule 4 names none), and
   # `from`/`to` and `fromKind`/`toKind` are pairs of one sort with no natural order (rule 5 (b), the

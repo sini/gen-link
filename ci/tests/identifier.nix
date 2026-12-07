@@ -143,7 +143,7 @@ in
     expected = false;
   };
 
-  # ── THE IDENTIFIER IS INJECTIVE (den-hoag-gywcg) ──
+  # ── THE IDENTIFIER IS INJECTIVE ──
   # Every string that names a node is a rendering, and a rendering that names must be injective
   # (ADR-0034, g1qy0). The key renders through gen-aspects' one escaping rendering, and the origin is
   # ONE segment of the identifier, so the origin/key boundary is recoverable. Before, each pair below

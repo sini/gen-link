@@ -61,11 +61,11 @@ let
           }
         ]
       else if builtins.isString inc then
-        # A bare string is a by-key local reference (den-hoag-2zjg1 ruling B / TERM "i": a bare string
+        # A bare string is a by-key local reference (a bare string
         # is always a reference) — the same edge shape as by-value, its target the entry it names. It
         # is an IDENTIFIER, so it resolves through `prelude.resolve`'s identifier arm over this
         # registry's own nodes: one naming nothing is refused there, by name and catchably, naming
-        # the door the caller invoked (den-hoag-7gp66 P1).
+        # the door the caller invoked.
         [
           {
             from = node.key;

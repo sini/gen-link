@@ -62,7 +62,7 @@ let
   # own identifier plus its relatum labels and nothing here relates two different sorts of thing.
   aspectKind = "aspect";
 
-  # `link { edges ?; } sources` (den-hoag-7gp66 P2, rules 2 and 4). The one option, `edges`, is a closed
+  # `link { edges ?; } sources`. The one option, `edges`, is a closed
   # options set first, a `prelude.door` refused by name and catchably at `link opts`'s own WHNF; the
   # sources are the subject, positional and last, so `link { edges = …; }` is a federation awaiting its
   # sources. Each source is a data element of that list, not a door step, so it keeps its closed check
@@ -86,7 +86,7 @@ let
     edges: sources':
     let
       # A non-list `sources` aborted uncatchably inside `map` (ADR-0025 item 1); refused by name here
-      # instead (den-hoag-7gp66 P1 residue).
+      # instead.
       sources =
         if !(builtins.isList sources') then
           throw "${door}: 'sources' is ${builtins.typeOf sources'}, expected a list"
@@ -148,7 +148,7 @@ let
       edgeEntryOf =
         requirerRef: fillings:
         # A non-set `edges.<requirerRef>` aborted uncatchably inside `mapAttrs` (ADR-0025 item 1);
-        # refused by name here instead (den-hoag-7gp66 P1 residue).
+        # refused by name here instead.
         if !(builtins.isAttrs fillings) then
           throw "${door}: edges entry '${requirerRef}' is ${builtins.typeOf fillings}, expected a set of { <facet> = <filler>; }"
         else
@@ -178,7 +178,7 @@ let
                 # The filler's IDENTIFIER (already computed in `relata`, and validated as a string by
                 # `fillerIdentifierOf`), never the raw filler value: a structured `{ origin; path; }`
                 # filler interpolated raw aborted uncatchably ("cannot coerce a set to a string",
-                # ADR-0025 item 1, den-hoag-7gp66 P1 residue). Every other message in this file names a
+                # ADR-0025 item 1). Every other message in this file names a
                 # filler by its identifier, not its raw shape.
                 fEntry = entryOf relata.${facet} "edges filler '${relata.${facet}}'";
                 edgeName = "${requirerRef}#${facet} <- ${relata.${facet}}";
