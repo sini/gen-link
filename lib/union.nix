@@ -8,7 +8,7 @@ let
   disjointUnion =
     stamped: # list of { graph; idToNode; }
     {
-      graph = scope.overlays (map (s: s.graph) stamped);
+      graph = scope.graph.overlays (map (s: s.graph) stamped);
       idToNode = prelude.foldl' (acc: s: acc // s.idToNode) { } stamped;
     };
 in

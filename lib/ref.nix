@@ -94,11 +94,11 @@ let
   # `normalize` already builds behind the `@ref:` prefix. It is not invented here — it is the name
   # this library was already speaking, promoted from a rendering to the addressing.
   #
-  # `aspects.key` rather than the node's `.key` attribute, because that is the reading a reference
-  # joins against: a keyRef's key is `pathKey` over its path segments, and `aspects.key` is `pathKey`
+  # `aspects.aspectKey` rather than the node's `.key` attribute, because that is the reading a reference
+  # joins against: a keyRef's key is `pathKey` over its path segments, and `aspects.aspectKey` is `pathKey`
   # over the node's aspect chain. Reading `.key` here would join the two coordinates by a spelling
   # that nothing keeps in step.
-  nodeIdentifier = origin: node: "${renderOrigin origin}/${aspects.key node}";
+  nodeIdentifier = origin: node: "${renderOrigin origin}/${aspects.aspectKey node}";
 
   # The same coordinate read off a parsed reference. `refIdentifier (parseRef r)` and
   # `nodeIdentifier` agree exactly where the federation's two id routes used to agree by hash

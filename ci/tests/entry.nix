@@ -23,7 +23,7 @@
 # narrowest one.
 #   prelude — `originLabel` is `prelude.concatStringsSep` over the origin segments
 #   aspects — `parseRef` resolves through `aspects.keyRef`
-#   scope   — `disjointUnion`'s `graph` field IS `scope.overlays`, so the field must be forced
+#   scope   — `disjointUnion`'s `graph` field IS `scope.graph.overlays`, so the field must be forced
 #   algebra — `checkCapability` decides through `record.fromAttrs`/`has`/`assertSatisfies`
 #   schema  — `checkRefined` delegates to `schema.checkRefinements`; a null refinement type is a
 #             benign call that still has to build the library to ask it

@@ -63,7 +63,7 @@ let
       else if builtins.isString inc then
         # A bare string is a by-key local reference (a bare string
         # is always a reference) — the same edge shape as by-value, its target the entry it names. It
-        # is an IDENTIFIER, so it resolves through `prelude.resolve`'s identifier arm over this
+        # is an IDENTIFIER, so it resolves through `prelude.identifierOf`'s identifier arm over this
         # registry's own nodes: one naming nothing is refused there, by name and catchably, naming
         # the door the caller invoked.
         [
@@ -94,7 +94,7 @@ let
       # read guarded (a stamp-less value is "not this member", not an abort). Only the identifier
       # arm is reached from here; the verdict is what a declaration handed to the same binding meets.
       resolveKey =
-        prelude.resolve
+        prelude.identifierOf
           {
             hint = "key";
             form = "an aspect node";

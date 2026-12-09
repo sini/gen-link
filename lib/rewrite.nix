@@ -14,7 +14,7 @@ let
   # Build the source-relative gen-scope graph: vertices = local keys, edges = local key -> key|@ref.
   toGraph =
     nodesByKey: edges:
-    scope.overlay (scope.vertices (builtins.attrNames nodesByKey)) (scope.edges edges);
+    scope.graph.overlay (scope.graph.nodes (builtins.attrNames nodesByKey)) (scope.graph.edges edges);
 
   # The relabel: local key -> the node's federation IDENTIFIER (origin-qualified reference under the
   # assigned origin); @ref token -> the cross-origin target's identifier (read from the keyRef's OWN
@@ -34,10 +34,10 @@ let
     else
       throw "gen-link.rewrite: an includes entry in origin '${ref.renderOrigin origin}' names '${k}', which is not a key in this source's registry (check the includes entry naming it, or that a node with this key exists)";
 
-  # Split an alias target ("apps/media/postgres") into { chain; last } so `identity.key` recomputes.
+  # Split an alias target ("apps/media/postgres") into { chain; last } so `identity.aspectKey` recomputes.
   splitSlash = ref.parsePath;
 
-  # Apply an alias to a node: relabel its declared path, `meta.loc`, so `aspects.key` (= pathKey
+  # Apply an alias to a node: relabel its declared path, `meta.loc`, so `aspects.aspectKey` (= pathKey
   # meta.loc for a typed node, NOT `.key` and NOT `name`) recomputes to the new path. `name` and
   # `meta.aspect-chain` are its renderings and are rewritten to agree with it: a chain that contradicts
   # the declared path refuses by name. Overriding `.key` alone is DEAD — the identifier never reads it.
@@ -84,7 +84,7 @@ let
         inherit origin nodesByKey;
         inherit (normalized) refByToken;
       };
-      graph = scope.gmap relabel (toGraph nodesByKey edges);
+      graph = scope.graph.gmap relabel (toGraph nodesByKey edges);
       idToNode = prelude.listToAttrs (
         prelude.mapAttrsToList (_k: n: {
           name = ref.nodeIdentifier origin n;

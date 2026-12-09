@@ -92,7 +92,7 @@ let
 
   # A BARE-STRING includes entry naming no sibling key: same fixture as
   # `ci/tests/rewrite.nix`'s `regBareStringDangling`. A bare string is an identifier, so it resolves
-  # through `prelude.resolve` and is refused there, naming the string AS WRITTEN and the door called.
+  # through `prelude.identifierOf` and is refused there, naming the string AS WRITTEN and the door called.
   regBareStringDangling = mkAspectRegistry {
     keySemantics.nixos = {
       category = "class";
@@ -109,7 +109,7 @@ let
   normBareStringDangling = genLink.normalize regBareStringDangling.config.aspects;
   stampedBareStringDangling = genLink.originStamp { } [ "x" ] normBareStringDangling;
 
-  # prelude.resolve's identifier-arm refusal, named by the door the caller invoked.
+  # prelude.identifierOf's identifier-arm refusal, named by the door the caller invoked.
   unresolvedIdentifierRefusal = refusals.unknownReference;
 
   # A requirer demanding a tag its filler does not provide: the contract refusal `link` reaches.

@@ -106,10 +106,10 @@ in
   };
 
   # ── THE COORDINATE IS THE DECLARED PATH, NOT A FIELD A CALLER WRITES ──
-  # The identifier is built from `aspects.key`, which for a typed node is `pathKey meta.loc`: the
+  # The identifier is built from `aspects.aspectKey`, which for a typed node is `pathKey meta.loc`: the
   # declared path the aspect type stamps from the merge position (gen-aspects identity design §1).
   # `key` and `name` are live options on an aspect node and overriding either looks like it should
-  # re-name the node. Neither does: `.key` is the default of `aspects.key` and never read by it, and
+  # re-name the node. Neither does: `.key` is the default of `aspects.aspectKey` and never read by it, and
   # `name` is a rendering of the declared path, never an input. The positive control moves the
   # declared path itself, so a dead harness cannot satisfy the two cells that expect no move.
   flake.tests.identifier.test-overriding-the-key-attribute-does-not-rename-the-vertex = {
