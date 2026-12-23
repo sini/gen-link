@@ -7,6 +7,7 @@
   genMerge,
   aspects,
   mkAspectRegistry,
+  lib,
   ...
 }:
 let
@@ -207,37 +208,98 @@ let
     classCopies = 1;
   };
 
-  # Two modules under one key that say what they were built with, and differ in content.
-  stated =
-    source: tag:
+  registryOf =
+    modules:
+    (mkAspectRegistry {
+      inherit keySemantics modules;
+    }).config.aspects;
+  # Two versions of one shared module, with and without a statement of which version it is.
+  version =
+    v: extra:
     keyed
     // {
+      config.aspects.base = prov v;
+    }
+    // extra;
+  says =
+    v:
+    version v {
       __keyEq = {
-        subject = { inherit source; };
+        subject.version = v;
         decide = a: b: a == b;
       };
-      config.aspects.base = prov tag;
     };
-  unstated = tag: removeAttrs (stated "" tag) [ "__keyEq" ];
-  keptTag =
-    a: b:
-    let
-      reg = mkAspectRegistry {
-        inherit keySemantics;
+  deeper = m: { imports = [ { imports = [ m ]; } ]; };
+  tagOf =
+    modules:
+    valueOr "refused"
+      (genLink.link { } [
+        {
+          registry = registryOf modules;
+          inherit keySemantics;
+          origin = [ "ns" ];
+        }
+      ]).nodes."ns/base".node.dbcap.provides;
+
+  # One list option under each engine, so the two read the very same modules.
+  versionList = v: keyed // { config.l = [ v ]; };
+  bothEngines = modules: {
+    gen =
+      (genMerge.evalModuleTree { } (
+        [
+          {
+            options.l = genMerge.mkOption {
+              type = genMerge.types.listOf genMerge.types.str;
+            };
+          }
+        ]
+        ++ modules
+      )).config.l;
+    nixpkgs =
+      (lib.evalModules {
         modules = [
-          a
-          b
-        ];
-      };
+          {
+            options.l = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+            };
+          }
+        ]
+        ++ modules;
+      }).config.l;
+  };
+
+  # Two contributors who share nothing but the aspect name `web`, and no module key.
+  unrelated =
+    one: two:
+    let
       r = genLink.link { } [
         {
-          registry = reg.config.aspects;
+          registry = registryOf [
+            {
+              config.aspects = {
+                web = one;
+                a.nixos = { };
+              };
+            }
+            {
+              config.aspects = {
+                web = two;
+                b.nixos = { };
+              };
+            }
+          ];
           inherit keySemantics;
           origin = [ "ns" ];
         }
       ];
+      inherit (r.nodes."ns/web") node;
     in
-    valueOr "refused" r.nodes."ns/base".node.dbcap.provides;
+    valueOr "refused" {
+      names = builtins.attrNames r.nodes;
+      edges = builtins.sort builtins.lessThan (arrows r.graph.edges);
+      provides = node.dbcap.provides or null;
+      classCopies = builtins.length node.nixos.imports;
+    };
 in
 {
   flake.tests.origins = {
@@ -789,22 +851,119 @@ in
         config.aspects.base.dbcap.provides = [ "write" ];
       };
     };
-    # One key on two different modules drops the second in silence, unless each states what it was built with.
-    test-a-stated-key-refuses-a-different-module = refusedCells {
-      oneOrder = keptTag (stated "1" "read") (stated "2" "write");
-      otherOrder = keptTag (stated "2" "write") (stated "1" "read");
-      onlyOneStates = keptTag (stated "1" "read") (unstated "write");
-    };
-    test-control-a-key-keeps-the-first-module = {
+    # Nothing reports that two unrelated aspects became one; only values that cannot both hold refuse.
+    test-unrelated-contributors-with-one-aspect-name-are-combined = {
       expr = {
-        statedAlike = keptTag (stated "1" "read") (stated "1" "read");
-        unstated = keptTag (unstated "read") (unstated "write");
-        unstatedReversed = keptTag (unstated "write") (unstated "read");
+        differentIncludes = unrelated (plain // { includes = [ "a" ]; }) (plain // { includes = [ "b" ]; });
+        portOnOneSide = unrelated (prov "one") plain;
+        differentTags = unrelated (prov "one") (prov "two");
       };
       expected = {
-        statedAlike = [ "read" ];
-        unstated = [ "read" ];
-        unstatedReversed = [ "write" ];
+        differentIncludes = {
+          names = [
+            "ns/a"
+            "ns/b"
+            "ns/web"
+          ];
+          edges = [
+            "ns/web -> ns/a"
+            "ns/web -> ns/b"
+          ];
+          provides = null;
+          classCopies = 2;
+        };
+        portOnOneSide = {
+          names = [
+            "ns/a"
+            "ns/b"
+            "ns/web"
+          ];
+          edges = [ ];
+          provides = [ "one" ];
+          classCopies = 2;
+        };
+        differentTags = "refused";
+      };
+    };
+    # One key on two versions drops one in silence, unless each says which version it is.
+    test-a-stated-key-refuses-another-version = refusedCells {
+      bothState = tagOf [
+        (says "v1")
+        (says "v2")
+      ];
+      bothStateSwapped = tagOf [
+        (says "v2")
+        (says "v1")
+      ];
+      oneStates = tagOf [
+        (says "v1")
+        (version "v2" { })
+      ];
+      oneStatesSwapped = tagOf [
+        (version "v2" { })
+        (says "v1")
+      ];
+    };
+    test-control-a-key-keeps-one-version = {
+      expr = {
+        statedAlike = tagOf [
+          (says "v1")
+          (says "v1")
+        ];
+        equalDepth = tagOf [
+          (version "v1" { })
+          (version "v2" { })
+        ];
+        equalDepthSwapped = tagOf [
+          (version "v2" { })
+          (version "v1" { })
+        ];
+        shallowerListedFirst = tagOf [
+          (version "v1" { })
+          (deeper (version "v2" { }))
+        ];
+        deeperListedFirst = tagOf [
+          (deeper (version "v2" { }))
+          (version "v1" { })
+        ];
+      };
+      expected = {
+        statedAlike = [ "v1" ];
+        equalDepth = [ "v1" ];
+        equalDepthSwapped = [ "v2" ];
+        shallowerListedFirst = [ "v1" ];
+        deeperListedFirst = [ "v1" ];
+      };
+    };
+    # The rule for one key is nixpkgs' own: the shallower import wins, then list order.
+    test-one-key-keeps-the-module-nixpkgs-keeps = {
+      expr = {
+        deeperListedFirst = bothEngines [
+          (deeper (versionList "v2"))
+          (versionList "v1")
+        ];
+        shallowerListedFirst = bothEngines [
+          (versionList "v1")
+          (deeper (versionList "v2"))
+        ];
+        equalDepth = bothEngines [
+          (versionList "v2")
+          (versionList "v1")
+        ];
+      };
+      expected = {
+        deeperListedFirst = {
+          gen = [ "v1" ];
+          nixpkgs = [ "v1" ];
+        };
+        shallowerListedFirst = {
+          gen = [ "v1" ];
+          nixpkgs = [ "v1" ];
+        };
+        equalDepth = {
+          gen = [ "v2" ];
+          nixpkgs = [ "v2" ];
+        };
       };
     };
   };
