@@ -102,6 +102,7 @@ let
       stamped = map (
         s:
         rewrite.stamp {
+          inherit door;
           normalized = normalize.normalizeAt door s.registry;
           origin = s.origin or [ ];
           alias = s.alias or { };

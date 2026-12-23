@@ -426,6 +426,109 @@ in
           "gen-link.link: edges entry 'b/apps/app' is string, expected a set of { <facet> = <filler>; }";
     };
 
+  # ── AN `alias` THAT LOSES AN ASPECT OR NAMES NONE ──
+  # `ci/tests/alias.nix` asserts that these refuse; the text here says which refusal answered.
+  config.flake.testsError.alias-refusals =
+    let
+      tagged = tag: {
+        nixos = { };
+        dbcap.provides = [ tag ];
+      };
+      two = {
+        one = tagged "one";
+        two = tagged "two";
+      };
+      viaLink = tree: alias: {
+        door = "gen-link.link";
+        expr =
+          builtins.attrNames
+            (genLink.link { } [ (fixtures.srcOf [ "a" ] tree // { inherit alias; }) ]).nodes;
+      };
+      viaStamp = tree: alias: {
+        door = "gen-link.originStamp";
+        expr =
+          builtins.attrNames
+            (genLink.originStamp { inherit alias; } [ "a" ] (
+              genLink.normalize (fixtures.srcOf [ "a" ] tree).registry
+            )).idToNode;
+      };
+      refusedAs = msg: call: {
+        inherit (call) expr;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly "${call.door}: in the source at origin 'a', ${msg}";
+        };
+      };
+      collided =
+        what:
+        refusedAs "${what}. A name holds one aspect: alias to a free path, or alias the occupant away as well (a swap is allowed).";
+      undefinedKeys =
+        keys: defined:
+        refusedAs "'alias' names ${keys}, which this source does not define (it defines: ${defined})";
+      notASet =
+        type:
+        refusedAs "'alias' is ${type}, expected a set of { <key> = <new path>; }, or null for no renames";
+      onto = {
+        one = "two";
+      };
+      misspelt = {
+        on = "three";
+      };
+    in
+    {
+      test-link-collision = collided "aspects 'one', 'two' would all be named 'a/two'" (viaLink two onto);
+      test-origin-stamp-collision = collided "aspects 'one', 'two' would all be named 'a/two'" (
+        viaStamp two onto
+      );
+      test-a-collision-names-the-identifier-not-the-spelling =
+        collided "aspects 'one', 'two' would all be named 'a/two'"
+          (viaLink two { one = "/two"; });
+      test-an-escaped-collision-names-the-occupants-key =
+        collided "aspects 'a%25', 'one' would all be named 'a/a%25'"
+          (
+            viaLink {
+              one = tagged "one";
+              "a%" = tagged "percent";
+            } { one = "a%"; }
+          );
+      test-every-collision-is-named =
+        collided
+          "aspects 'four', 'three' would all be named 'a/four'; aspects 'one', 'two' would all be named 'a/two'"
+          (
+            viaLink
+              (
+                two
+                // {
+                  three = tagged "three";
+                  four = tagged "four";
+                }
+              )
+              {
+                one = "two";
+                three = "four";
+              }
+          );
+      test-link-unknown-key = undefinedKeys "'on'" "'one', 'two'" (viaLink two misspelt);
+      test-origin-stamp-unknown-key = undefinedKeys "'on'" "'one', 'two'" (viaStamp two misspelt);
+      test-every-unknown-key-is-named = undefinedKeys "'on', 'tow'" "'one', 'two'" (
+        viaLink two {
+          on = "three";
+          tow = "four";
+        }
+      );
+      # A misspelt key changes which names are taken, so no collision is reported beside one.
+      test-an-unknown-key-is-reported-alone = undefinedKeys "'on'" "'one', 'two'" (
+        viaLink two {
+          on = "x";
+          one = "two";
+        }
+      );
+      test-link-alias-string = notASet "string" (viaLink two "one");
+      test-link-alias-list = notASet "list" (viaLink two [ ]);
+      test-origin-stamp-alias-string = notASet "string" (viaStamp two "one");
+      test-origin-stamp-alias-list = notASet "list" (viaStamp two [ ]);
+    };
+
   # ── AN ORIGIN THAT IS NOT A LIST OF STRINGS ──
   # Each aborted inside `concatStringsSep` before the guard (`cannot coerce a set to a string`).
   config.flake.testsError.origin-refusals =

@@ -174,7 +174,7 @@ The flake's `.lib` exposes:
 
 ### `link { edges ? {} } sources → { graph; manifest; nodes; bound; resolved }`
 
-The federation conductor (above). The options come first, one closed set, and the sources, the subject, last, so an unknown option is refused by name when `link opts` is formed. `sources` entries are `{ registry; keySemantics; origin ? []; alias ? {}; }` — `keySemantics` carries no default, and a source that omits it is refused by name; `edges` is `{ "<requirerRef>" = { <facet> = "<fillerRef>"; }; }`, whose keys for a node must be exactly that node's declared holes. A `fillerRef` is an IDENTIFIER only — an origin-qualified path-string or structured `{ origin; path }` — never a declaration (a provider's stamped aspect value); handing it one is refused by name as `gen-link.link`.
+The federation conductor (above). The options come first, one closed set, and the sources, the subject, last, so an unknown option is refused by name when `link opts` is formed. `sources` entries are `{ registry; keySemantics; origin ? []; alias ? {}; }` — `keySemantics` carries no default, and a source that omits it is refused by name; `alias` maps an aspect's key in that source to its new path (`null` means no renames), and one that would give two aspects the same name, or that names a key the source does not define, is refused by name; `edges` is `{ "<requirerRef>" = { <facet> = "<fillerRef>"; }; }`, whose keys for a node must be exactly that node's declared holes. A `fillerRef` is an IDENTIFIER only — an origin-qualified path-string or structured `{ origin; path }` — never a declaration (a provider's stamped aspect value); handing it one is refused by name as `gen-link.link`.
 
 ### Identifier and identity
 
@@ -225,11 +225,11 @@ carries it. Without it a consumer holding a row could not name the kind to mint 
 
 ### Federation Steps
 
-| Function        | Signature                                                    | Semantics                                                                                                        |
-| --------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `normalize`     | `registry → { nodesByKey; edges; refByToken }`               | Registry → source-relative, origin-free includes-graph. No content re-evaluation (bounded WHNF head-touch only). |
-| `originStamp`   | `{ alias ? {} } → origin → normalized → { graph; idToNode }` | The origin-rewrite: uniform relabel over gen-scope `gmap` (by-value and by-key edges alike) + per-node `alias`.  |
-| `disjointUnion` | `[ { graph; idToNode } ] → { graph; idToNode }`              | `overlay` the origin-stamped subgraphs (gen-scope union monoid). Collision-free by construction.                 |
+| Function        | Signature                                                    | Semantics                                                                                                                                                                                                 |
+| --------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `normalize`     | `registry → { nodesByKey; edges; refByToken }`               | Registry → source-relative, origin-free includes-graph. No content re-evaluation (bounded WHNF head-touch only).                                                                                          |
+| `originStamp`   | `{ alias ? {} } → origin → normalized → { graph; idToNode }` | The origin-rewrite: uniform relabel over gen-scope `gmap` (by-value and by-key edges alike) + per-node `alias`, refused by name when it would give two aspects one name or names no aspect of the source. |
+| `disjointUnion` | `[ { graph; idToNode } ] → { graph; idToNode }`              | `overlay` the origin-stamped subgraphs (gen-scope union monoid). Collision-free by construction.                                                                                                          |
 
 ### Facets & Contracts
 

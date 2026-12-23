@@ -1,9 +1,9 @@
 # Origin-rewrite (design §statement 2 / Federation step 1): a UNIFORM relabel over the normalized
 # graph. `overlay` alone is shared-namespace (bare-id vertices collide); gen-link makes the union
-# disjoint by first stamping every node with a federation origin — a coproduct injection (Mokhov 2017;
-# category-theoretic coproduct). This is strictly MORE than gen-scope `gmap` on a value graph, because
-# the id-references were already normalized into graph edges — so ONE relabel touches every include,
-# however it was authored. No content re-evaluation. Per-node `alias` renames a node's key here.
+# disjoint by first stamping every node with a federation origin — a relabelling, refused unless
+# injective (Mokhov 2017). This is strictly MORE than gen-scope `gmap` on a value graph: the
+# id-references are already normalized into graph edges, so ONE relabel touches every include, however
+# it was authored. No content re-evaluation. Per-node `alias` renames a node's key here.
 {
   prelude,
   scope,
@@ -62,18 +62,29 @@ let
       };
 
   # The stamp itself. `link` calls it with the record it builds; the published door is below.
+  # `door` is the published door the caller invoked, so a refused alias names it.
   stamp =
     {
+      door ? "gen-link.originStamp",
       normalized,
       origin,
       alias ? { },
     }:
     let
-      aliasKey = k: alias.${k} or k;
+      at = "${door}: in the source at origin '${ref.renderOrigin origin}', ";
+      quoted = ks: builtins.concatStringsSep ", " (map (k: "'${k}'") ks);
+      renames =
+        if alias == null then
+          { }
+        else if builtins.isAttrs alias then
+          alias
+        else
+          throw "${at}'alias' is ${builtins.typeOf alias}, expected a set of { <key> = <new path>; }, or null for no renames";
+      aliasKey = k: renames.${k} or k;
       nodesByKey = prelude.listToAttrs (
         prelude.mapAttrsToList (k: n: {
           name = aliasKey k;
-          value = aliasNode alias k n;
+          value = aliasNode renames k n;
         }) normalized.nodesByKey
       );
       edges = map (e: {
@@ -94,8 +105,29 @@ let
           };
         }) nodesByKey
       );
+      # Counted before renaming: `nodesByKey` has already lost an aspect whose name was taken.
+      given = builtins.attrNames normalized.nodesByKey;
+      unknown = builtins.attrNames (builtins.removeAttrs renames given);
+      # Compared on identifiers, not alias strings, which spell one path in several ways.
+      collisions = prelude.filterAttrs (_: ks: builtins.length ks > 1) (
+        builtins.groupBy (
+          k: ref.nodeIdentifier origin (aliasNode renames k normalized.nodesByKey.${k})
+        ) given
+      );
+      checked =
+        # First and alone: a misspelt key changes which names are taken.
+        if unknown != [ ] then
+          throw "${at}'alias' names ${quoted unknown}, which this source does not define (it defines: ${quoted given})"
+        else if builtins.length (builtins.attrNames idToNode) != builtins.length given then
+          throw "${at}${
+            builtins.concatStringsSep "; " (
+              prelude.mapAttrsToList (id: ks: "aspects ${quoted ks} would all be named '${id}'") collisions
+            )
+          }. A name holds one aspect: alias to a free path, or alias the occupant away as well (a swap is allowed)."
+        else
+          null;
     in
-    {
+    builtins.seq checked {
       inherit graph idToNode;
     };
 
