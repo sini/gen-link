@@ -508,6 +508,29 @@ in
                 three = "four";
               }
           );
+      # Reached with no alias, by a hand-joined registry that files one aspect under two keys.
+      test-one-aspect-under-two-keys-names-both-keys =
+        collided "aspects 'one', 'other' would all be named 'a/one'"
+          {
+            door = "gen-link.link";
+            expr =
+              let
+                s = fixtures.srcOf [ "a" ] { one = tagged "one"; };
+              in
+              builtins.attrNames
+                (genLink.link { } [
+                  (
+                    s
+                    // {
+                      registry = s.registry // {
+                        again = s.registry.one // {
+                          key = "other";
+                        };
+                      };
+                    }
+                  )
+                ]).nodes;
+          };
       test-link-unknown-key = undefinedKeys "'on'" "'one', 'two'" (viaLink two misspelt);
       test-origin-stamp-unknown-key = undefinedKeys "'on'" "'one', 'two'" (viaStamp two misspelt);
       test-every-unknown-key-is-named = undefinedKeys "'on', 'tow'" "'one', 'two'" (

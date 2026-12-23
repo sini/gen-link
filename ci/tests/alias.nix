@@ -51,6 +51,18 @@ let
     includes = [ (aspects.keyRef "p/pg") ];
   };
 
+  joinedWith =
+    second:
+    let
+      s = srcOf [ "a" ] { one = prov "one"; };
+    in
+    s
+    // {
+      registry = s.registry // {
+        again = s.registry.one // second;
+      };
+    };
+
   valueOr =
     refused: v:
     let
@@ -174,6 +186,31 @@ in
         on = "three";
       })
     );
+
+    # No alias here: the registry itself, joined by hand, files one aspect under a second key.
+    test-one-aspect-under-two-keys-is-refused-without-an-alias =
+      let
+        source = joinedWith { key = "other"; };
+      in
+      refusedCells {
+        link = linked [ source ];
+        originStamp = stamped source { };
+      };
+    # The same join, lawful: the second mention keeps the aspect's own key.
+    test-control-the-same-join-under-one-key-answers =
+      let
+        source = joinedWith { };
+      in
+      {
+        expr = {
+          link = (linked [ source ]).names or "refused";
+          originStamp = stamped source { };
+        };
+        expected = {
+          link."a/one" = [ "one" ];
+          originStamp = [ "a/one" ];
+        };
+      };
 
     test-control-every-field-answers = {
       expr = fieldsOf (two {
