@@ -93,7 +93,41 @@ let
         else
           map checkSource sources';
     in
-    builtins.seq (prelude.foldl' (_: s: builtins.seq s null) null sources) (linkOf sources edges);
+    builtins.seq (prelude.foldl' (_: s: builtins.seq s null) null sources) (
+      builtins.seq (checkOrigins sources) (linkOf sources edges)
+    );
+
+  # Compared as `renderOrigin` spells them: injective but for `[ ]` and `[ "self" ]`. Reads origins only,
+  # so a registry that throws cannot replace the refusal.
+  checkOrigins =
+    sources:
+    let
+      positions = builtins.genList (i: i) (builtins.length sources);
+      originAt = i: (builtins.elemAt sources i).origin or [ ];
+      which =
+        is:
+        "${if builtins.length is == 1 then "source" else "sources"} ${
+          builtins.concatStringsSep ", " (map (i: toString (i + 1)) is)
+        }";
+      selfSpelt = builtins.filter (i: originAt i == [ ref.selfName ]) positions;
+      byOrigin = builtins.groupBy (i: ref.renderOrigin (originAt i)) positions;
+      shared = prelude.filterAttrs (_: is: builtins.length is > 1) byOrigin;
+    in
+    if selfSpelt != [ ] then
+      throw "${door}: origin [ \"self\" ] on ${which selfSpelt}. `self` is how a reference names the importer: write `origin = [ ]` for the importer's own source, or give an external source an origin of its own."
+    else if builtins.length (builtins.attrNames byOrigin) != builtins.length sources then
+      throw "${door}: ${
+        builtins.concatStringsSep "; " (
+          prelude.mapAttrsToList (
+            label: is:
+            "${which is} share origin '${label}'${
+              if label == ref.selfName then " (the importer's: `[ ]`, or no `origin`)" else ""
+            }"
+          ) shared
+        )
+      }. gen-link cannot tell one source reached twice from two different ones. If it is one source, keep one entry; if they differ, give each its own `origin`, or merge the contributors' modules into one registry and link that."
+    else
+      null;
 
   linkOf =
     sources: edges:

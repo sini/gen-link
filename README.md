@@ -16,6 +16,7 @@ gen-link is a **Class-B conductor** in the gen-resolve sense: it owns only *sequ
 - [Usage](#usage)
 - [The `link` Conductor](#the-link-conductor)
 - [Declaring Facet Ports](#declaring-facet-ports)
+- [Filling One Namespace from Several Contributors](#filling-one-namespace-from-several-contributors)
 - [Public API](#public-api)
 - [Testing](#testing)
 - [Theoretical Foundations](#theoretical-foundations)
@@ -29,7 +30,7 @@ A collection of aspects is a **labeled graph, not a tree of values** (Néron 201
 - **`includes` are concrete** — the target node exists. Authored by-value (`includes = [ config.aspects.base ]`) or by-key (`aspects.keyRef "y/apps/pg"`); at the graph level the distinction disappears — both become edges between node ids, relabeled identically by the origin-rewrite.
 - **holes are parametric** — a facet-require to a not-yet-present node, filled by `edges` at instantiation, and the only edge that folds into instantiation identity.
 
-**Origin makes the union disjoint by construction.** Two flakes that each define `apps/media/pg` become distinct nodes because origin is a datum in the one content-address formula (§[Public API](#public-api) — Identity). **Instantiation creates identity** applicatively (Leroy 1995): `y/foo` wired to `self/pg` is a different node from `y/foo` wired to `y/pg`.
+**Distinct origins make the union disjoint, and `link` checks that they are distinct.** Two flakes that each define `apps/media/pg` become distinct nodes because origin is a datum in the one content-address formula (§[Public API](#public-api) — Identity). **Instantiation creates identity** applicatively (Leroy 1995): `y/foo` wired to `self/pg` is a different node from `y/foo` wired to `y/pg`.
 
 ## Position in the Ecosystem
 
@@ -106,7 +107,7 @@ link {
   #   because the omission's other reading ("the vocabulary was not passed") is what silently blinds
   #   the completeness guard to that source's own holes.
     { registry = self.aspects; origin = [ ]; keySemantics = ks; }               # importer; `self` origin = []
-    { registry = a.aspects;    origin = [ "a" ]; keySemantics = ks; }           # default origin = source identity
+    { registry = a.aspects;    origin = [ "a" ]; keySemantics = ks; }           # no `origin`: the importer's own source
     { registry = b.aspects;    origin = [ "b" ]; keySemantics = ks;
       alias = { "apps/media/pg" = "apps/media/postgres"; }; }                    # per-node rename
 ]
@@ -122,7 +123,7 @@ link {
 **The six-step sequencing** (the only thing gen-link owns; every computation is delegated):
 
 1. **Normalize + origin-rewrite each source.** Ingest the registry into a source-relative graph (nodes keyed by `.key`; `includes` — by-value or by-key — extracted uniformly into id-edges), then rename every node to its federation **identifier** under the assigned origin and swap every edge endpoint — a uniform relabel over gen-scope `gmap`, no content re-evaluation. Per-node `alias` renames apply here.
-2. **Disjoint union.** `overlay` the origin-rewritten subgraphs (gen-scope). Origin makes the union collision-free by construction.
+2. **Disjoint union.** `overlay` the origin-rewritten subgraphs (gen-scope). Given distinct origins, which `link` checks, the union is collision-free.
 3. **Mint, in staged passes.** Each `edges` entry contributes a RELATUM to its requirer — label the facet name, value the filler's identifier — and every merged node is emitted to gen-scope's `mintStrata` at a pass derived from the edges graph. A relatum resolves only against what strictly earlier passes settled, so an ill-founded filling (a node filling its own hole, or a cycle) cannot resolve and is refused by name. An unwired required facet is a separate, loud, named error — forced on **every** field of the result, so the refusal is a property of the call rather than of a consumer that happened to read the manifest.
 4. **Resolve cross-origin references.** Declare a gen-view `referenceResolution` (the forward `includes` arm, Néron et al. 2015 rule (X)) over the merged graph *as the scope*, injecting that same gen-scope as its query authority, with no boundary marks declared (`marks = _: [ ]`: the federation has no boundary vocabulary, and gen-view requires the field rather than defaulting it). Resolution is active-edge-driven and lazy — gen-link does not scan.
 5. **Type-check each active cross-origin edge.** Capability → gen-algebra `record` (`requires ⊆ provides`); refined → gen-schema `checkRefinements`. A type failure is a loud, named error at the edge.
@@ -168,13 +169,37 @@ portFacet = { category = "facet"; contract = "refined";
 
 Facets **type** an already-established edge; they never **resolve** one (resolution is the scope-graph query). Conflating the two would put a global constraint solve on the eval path.
 
+## Filling One Namespace from Several Contributors
+
+An origin names one source, so `link` does not assemble a namespace from parts. Where the contributors can export modules that merge, merge first: contributors export *modules*, not evaluated registries; the importer evaluates them as one registry, with one `keySemantics`, and links that once. The merge applies its own rules, and refuses contributors whose values for one option cannot be merged. **A module that two contributors both import applies twice**, doubling its `includes` and class content, unless it is imported by path (`./shared.nix`, not `import ./shared.nix`) or carries a `key`. A key is a promise that the modules carrying it are the same. If they are not, for example because two flakes pin different versions of one module, the first listed is used and the other is dropped without a message.
+
+```nix
+# mkRegistry evaluates a list of modules against one keySemantics (`ks`)
+base = { key = "shared/base"; config.aspects = {
+  base = { nixos = { }; dbcap.provides = [ "read" ]; includes = [ "helper" ]; };
+  helper.nixos = { };
+}; };
+web = { imports = [ base ]; config.aspects.web = { nixos = { }; includes = [ "base" ]; }; };   # contributor 1
+app = { imports = [ base ]; config.aspects.app = {                                             # contributor 2
+  nixos = { }; dbreq.requires = [ "read" ]; includes = [ "base" ];
+}; };
+
+link { edges."ns/app".dbreq = "ns/base"; } [
+  { registry = (mkRegistry [ web app ]).config.aspects; keySemantics = ks; origin = [ "ns" ]; }
+]
+```
+
+**Making a broken promise loud.** Under gen-merge, a keyed module can also state what it was built with: `__keyEq = { subject = { source = self.narHash; }; decide = a: b: a == b; };`. Two modules with one `key` and different statements, or only one statement, are then refused by name instead of one being dropped. It sees only what the author states: an input or argument left out of `subject` is not compared. nixpkgs' module system does not support it, and refuses a module that carries it.
+
+**One source reached through two flakes.** `link` sees two entries at one origin and refuses them, because it cannot tell this from two different sources. If you know they are one source, keep one entry.
+
 ## Public API
 
 The flake's `.lib` exposes:
 
 ### `link { edges ? {} } sources → { graph; manifest; nodes; bound; resolved }`
 
-The federation conductor (above). The options come first, one closed set, and the sources, the subject, last, so an unknown option is refused by name when `link opts` is formed. `sources` entries are `{ registry; keySemantics; origin ? []; alias ? {}; }` — `keySemantics` carries no default, and a source that omits it is refused by name; `alias` maps an aspect's key in that source to its new path (`null` means no renames), and one that would give two aspects the same name, or that names a key the source does not define, is refused by name, as is, even with no `alias`, a registry that holds one aspect under two keys; `edges` is `{ "<requirerRef>" = { <facet> = "<fillerRef>"; }; }`, whose keys for a node must be exactly that node's declared holes. A `fillerRef` is an IDENTIFIER only — an origin-qualified path-string or structured `{ origin; path }` — never a declaration (a provider's stamped aspect value); handing it one is refused by name as `gen-link.link`.
+The federation conductor (above). The options come first, one closed set, and the sources, the subject, last, so an unknown option is refused by name when `link opts` is formed. `sources` entries are `{ registry; keySemantics; origin ? []; alias ? {}; }` — `keySemantics` carries no default, and a source that omits it is refused by name; `alias` maps an aspect's key in that source to its new path (`null` means no renames), and one that would give two aspects the same name, or that names a key the source does not define, is refused by name, as is, even with no `alias`, a registry that holds one aspect under two keys; two sources at one origin are refused by name, `[ ]` and an omitted `origin` being one origin, the importer's, and so is an origin spelt `[ "self" ]`; `edges` is `{ "<requirerRef>" = { <facet> = "<fillerRef>"; }; }`, whose keys for a node must be exactly that node's declared holes. A `fillerRef` is an IDENTIFIER only — an origin-qualified path-string or structured `{ origin; path }` — never a declaration (a provider's stamped aspect value); handing it one is refused by name as `gen-link.link`.
 
 ### Identifier and identity
 
@@ -225,11 +250,11 @@ carries it. Without it a consumer holding a row could not name the kind to mint 
 
 ### Federation Steps
 
-| Function        | Signature                                                    | Semantics                                                                                                                                                                                                 |
-| --------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `normalize`     | `registry → { nodesByKey; edges; refByToken }`               | Registry → source-relative, origin-free includes-graph. No content re-evaluation (bounded WHNF head-touch only).                                                                                          |
-| `originStamp`   | `{ alias ? {} } → origin → normalized → { graph; idToNode }` | The origin-rewrite: uniform relabel over gen-scope `gmap` (by-value and by-key edges alike) + per-node `alias`, refused by name when it would give two aspects one name or names no aspect of the source. |
-| `disjointUnion` | `[ { graph; idToNode } ] → { graph; idToNode }`              | `overlay` the origin-stamped subgraphs (gen-scope union monoid). Collision-free by construction.                                                                                                          |
+| Function        | Signature                                                    | Semantics                                                                                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `normalize`     | `registry → { nodesByKey; edges; refByToken }`               | Registry → source-relative, origin-free includes-graph. No content re-evaluation (bounded WHNF head-touch only).                                                                                                                           |
+| `originStamp`   | `{ alias ? {} } → origin → normalized → { graph; idToNode }` | The origin-rewrite: uniform relabel over gen-scope `gmap` (by-value and by-key edges alike) + per-node `alias`, refused by name when it would give two aspects one name or names no aspect of the source.                                  |
+| `disjointUnion` | `[ { graph; idToNode } ] → { graph; idToNode }`              | `overlay` the origin-stamped subgraphs (gen-scope union monoid). Refuses subgraphs that share an identifier. It compares names, not origins: two subgraphs at one origin with no common name still join. `link` refuses any shared origin. |
 
 ### Facets & Contracts
 
@@ -272,7 +297,7 @@ nix flake check ./ci                       # build + run the full suite; unguard
 and `nix flake check ./ci` are unguarded: they read a git-filtered copy of the tree, so an untracked
 cell is silently absent and the run stays green.
 
-**145 tests across 18 suites** (`nix-unit --flake ./ci#tests` ⇒ `145/145 successful`): `authority`, `conductor-oracle`, `contract`, `demo`, `doors`, `entry`, `facets`, `gen-ci-examples`, `identifier`, `link`, `lock-shape`, `minting`, `normalize`, `purity`, `ref`, `rewrite`, `smoke`, and `union`. `identity` was renamed `identifier`, and `wire` split into `authority`, `lock-shape` and `minting`. The `purity` suite asserts the `lib/**` surface never touches `nixpkgs.lib`, enforcing the Class B invariant. `gen-ci-examples` is gen-harness's examples guard (declared in `ci/tests/examples.nix`, `gen.ci.examples`): it holds that `examples/` directory names equal the declared names, and that every declared example forces under `deepSeq`.
+**183 tests across 20 suites** (`nix-unit --flake ./ci#tests` ⇒ `183/183 successful`): `alias`, `authority`, `conductor-oracle`, `contract`, `demo`, `doors`, `entry`, `facets`, `gen-ci-examples`, `identifier`, `link`, `lock-shape`, `minting`, `normalize`, `origins`, `purity`, `ref`, `rewrite`, `smoke`, and `union`. `identity` was renamed `identifier`, and `wire` split into `authority`, `lock-shape` and `minting`. The `purity` suite asserts the `lib/**` surface never touches `nixpkgs.lib`, enforcing the Class B invariant. `gen-ci-examples` is gen-harness's examples guard (declared in `ci/tests/examples.nix`, `gen.ci.examples`): it holds that `examples/` directory names equal the declared names, and that every declared example forces under `deepSeq`.
 
 ## Theoretical Foundations
 

@@ -552,6 +552,90 @@ in
       test-origin-stamp-alias-list = notASet "list" (viaStamp two [ ]);
     };
 
+  # ── TWO SOURCES AT ONE ORIGIN ──
+  # `ci/tests/origins.nix` asserts that these refuse; the text here says which refusal answered. Each
+  # call is forced with `seq` alone, so a refusal that waited for a field would not be seen.
+  config.flake.testsError.origin-sharing-refusals =
+    let
+      dead = o: {
+        registry = throw "tests-error: a registry was read before the origins were compared";
+        keySemantics = throw "tests-error: a vocabulary was read before the origins were compared";
+        origin = o;
+      };
+      web = fixtures.srcOf [ "x" ] { web.nixos = { }; };
+      stamp = o: tree: genLink.originStamp { } o (genLink.normalize (fixtures.srcOf o tree).registry);
+      unread = {
+        graph = throw "tests-error: a graph was read before the names were compared";
+        idToNode."x/a" = throw "tests-error: a node was read before the names were compared";
+      };
+      refused = call: msg: {
+        expr = builtins.seq call null;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly msg;
+        };
+      };
+      shared =
+        what:
+        "gen-link.link: ${what}. gen-link cannot tell one source reached twice from two different ones. If it is one source, keep one entry; if they differ, give each its own `origin`, or merge the contributors' modules into one registry and link that.";
+      selfOn =
+        which:
+        "gen-link.link: origin [ \"self\" ] on ${which}. `self` is how a reference names the importer: write `origin = [ ]` for the importer's own source, or give an external source an origin of its own.";
+      overlapping =
+        what:
+        "gen-link.disjointUnion: ${what}. If one subgraph was passed twice, pass it once; if they differ, stamp each at its own origin.";
+    in
+    {
+      test-every-shared-origin-is-named-and-no-registry-read =
+        refused
+          (genLink.link { } [
+            (dead [ "x" ])
+            (dead [ ])
+            (dead [ "x" ])
+            (removeAttrs (dead [ ]) [ "origin" ])
+            (dead [
+              "a"
+              "b"
+            ])
+          ])
+          (
+            shared "sources 2, 4 share origin 'self' (the importer's: `[ ]`, or no `origin`); sources 1, 3 share origin 'x'"
+          );
+      test-a-shared-origin-precedes-alias-vocabulary-and-edges = refused (genLink.link { edges = 3; } [
+        (web // { alias = 3; })
+        (removeAttrs web [ "keySemantics" ])
+      ]) (shared "sources 1, 2 share origin 'x'");
+      test-an-origin-spelt-self-precedes-a-shared-one = refused (genLink.link { } [
+        (dead [ "x" ])
+        (dead [ "self" ])
+        (dead [ "x" ])
+      ]) (selfOn "source 2");
+      test-every-origin-spelt-self-is-named = refused (genLink.link { } [
+        (dead [ "self" ])
+        (dead [ "self" ])
+      ]) (selfOn "sources 1, 2");
+      test-a-malformed-origin-precedes-a-shared-one = refused (genLink.link { } [
+        (dead [ "x" ])
+        (dead [ "x" ])
+        (dead "x")
+      ]) "gen-link.link: got string, expected an origin (a list of strings)";
+      test-disjoint-union-names-every-overlap =
+        refused
+          (genLink.disjointUnion [
+            (stamp [ "x" ] { apps.a.nixos = { }; })
+            (stamp [ "y" ] { b.nixos = { }; })
+            (stamp [ "x" ] { apps.a.nixos = { }; })
+            (stamp [ "y" ] { b.nixos = { }; })
+          ])
+          (
+            overlapping "subgraphs 1, 3 share origin 'x' and overlap on 'x/apps', 'x/apps/a'; subgraphs 2, 4 share origin 'y' and overlap on 'y/b'"
+          );
+      test-disjoint-union-reads-no-node = refused (genLink.disjointUnion [
+        unread
+        unread
+      ]) (overlapping "subgraphs 1, 2 share origin 'x' and overlap on 'x/a'");
+    };
+
   # ── AN ORIGIN THAT IS NOT A LIST OF STRINGS ──
   # Each aborted inside `concatStringsSep` before the guard (`cannot coerce a set to a string`).
   config.flake.testsError.origin-refusals =
