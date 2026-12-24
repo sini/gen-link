@@ -192,6 +192,14 @@ in
       hole.requires = [ "admin" ];
       provider.port.value = 5432;
     };
+    a-wrong-value-beside-the-tags-the-hole-asks-for = edge {
+      type = port;
+      hole.requires = [ "admin" ];
+      provider.port = {
+        value = 22;
+        provides = [ "admin" ];
+      };
+    };
     a-requires-that-is-not-a-list = edge {
       type = port;
       hole.requires = "admin";
