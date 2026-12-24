@@ -374,6 +374,52 @@ in
       }
     ];
   };
+  # The whole manifest is forced beside a guard whose condition and body both throw. The registry is
+  # written by hand because the aspect type checks a guard's body itself. `opened` is the control: each
+  # of the two does throw when it is read.
+  flake.tests.link.test-the-manifest-opens-neither-a-guards-condition-nor-its-body = {
+    expr =
+      let
+        guard = {
+          __guard = true;
+          condition = throw "the condition was opened";
+          body = throw "the body was opened";
+        };
+        forced = value: builtins.tryEval (builtins.deepSeq value value);
+      in
+      {
+        manifest =
+          forced
+            (genLink.link { } [
+              {
+                registry = fixtures.handRegistry guard;
+                keySemantics = { };
+                origin = [ "left" ];
+              }
+            ]).manifest;
+        opened = {
+          condition = (forced guard.condition).success;
+          body = (forced guard.body).success;
+        };
+      };
+    expected = {
+      manifest = {
+        success = true;
+        value = [
+          {
+            kind = "guard";
+            from = "left/user";
+            fromKind = "aspect";
+            position = 0;
+          }
+        ];
+      };
+      opened = {
+        condition = false;
+        body = false;
+      };
+    };
+  };
   # The requirer is named as every other field names it: after `alias`.
   flake.tests.link.test-a-guard-row-names-the-aspect-under-its-alias = {
     expr = fixtures.guardRowsOf (
