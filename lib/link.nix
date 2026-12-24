@@ -500,6 +500,12 @@ let
         }
       ) wired;
       inherit resolved;
+      # The guards written in an aspect's `includes`, by requirer and position: `graph.edges`,
+      # `resolved` and `manifest` say nothing about them. `{ }` when no `includes` holds a guard; an
+      # unrecognised entry is refused by `graph.edges`, not here.
+      conditionalIncludes = prelude.filterAttrs (_: at: at != [ ]) (
+        prelude.mapAttrs (_: en: normalize.conditionalAt en.node) merged.idToNode
+      );
     };
 in
 {

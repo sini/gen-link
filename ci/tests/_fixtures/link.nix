@@ -115,6 +115,45 @@ let
   # names it. Held as a value rather than a `linkManifest` call because the cells over it project
   # each field of the result in turn.
   unwired = genLink.link { } sources;
+
+  # ── INCLUDES THAT ARE NOT EDGES ──
+  # A guard holding several includes and a guard of its own, a plain include, then an empty guard. Two
+  # guards, so a report of only the first differs; the nested one shows that the entry is the position
+  # in the written list and not a count of what the guard holds.
+  guard = aspects.guard (aspects.pred.has "host");
+  guardedSources = [
+    (srcOf [ "core" ] {
+      c.nixos = { };
+      d.nixos = { };
+    })
+    (srcOf [ "left" ] {
+      app = {
+        nixos = { };
+        includes = [
+          (guard {
+            includes = [
+              (aspects.keyRef "core/c")
+              (aspects.keyRef "core/d")
+              (guard { includes = [ (aspects.keyRef "core/d") ]; })
+            ];
+          })
+          (aspects.keyRef "core/c")
+          (guard { })
+        ];
+      };
+    })
+  ];
+  # A registry written by hand, so an entry reaches the library as given: the aspect type would give
+  # most records a `key` or refuse them itself.
+  handRegistry = include: {
+    user = {
+      name = "user";
+      key = "user";
+      id_hash = "x";
+      meta.loc = [ "user" ];
+      includes = [ include ];
+    };
+  };
 in
 {
   inherit
@@ -126,7 +165,16 @@ in
     linkManifest
     wired
     unwired
+    guard
+    guardedSources
+    handRegistry
     ;
+
+  # The one place the cells spell the result field that lists the guards.
+  conditionalOf = result: result.conditionalIncludes;
+
+  # A registry the aspect type built, holding one include.
+  typedRegistry = include: (regOf { user.includes = [ include ]; }).config.aspects;
 
   # The requirer's source entry with its `keySemantics` REMOVED — `removeAttrs` over the same
   # constructor, so the omission is the only difference from `sources` above and a cell over it is
@@ -272,6 +320,11 @@ in
   unknownTargetRefusal =
     what: identifier:
     "gen-link.link: ${what} names '${identifier}', which is not in the federation (check origin/path, or add its source)";
+
+  # An entry in `includes` of no shape the library reads. `got` is what it is; a path also names its repair.
+  unrecognisedIncludeRefusal =
+    door: aspect: got: repair:
+    "${door}: aspect '${aspect}' has an includes entry ${got}, expected an aspect value, a `keyRef`, a string naming an aspect of this source, or a guard${repair}";
 
   # ★ THE ENGINE'S OWN TEXT, transcribed rather than composed here. `gen-scope`'s suite is where
   # these bytes are specified; what this repository asserts is that an ill-founded federation reaches

@@ -3,7 +3,7 @@
 # graph, not a tree of values (Neron 2015): nodes + `includes` edges. The two `includes` forms are
 # authoring ergonomics only — by-value (target read from the value's `.key`) and by-key (keyRef, a
 # dangling `@ref:` edge the union resolves) — and at the graph level the distinction DISAPPEARS. No
-# content re-evaluation happens here. (`aspects` is NOT a dependency — parsing rides `ref`.)
+# content re-evaluation happens here. (`aspects` is NOT a dependency — parsing and the guard test ride `ref`.)
 {
   prelude,
   ref,
@@ -33,9 +33,22 @@ let
   allNodes =
     registry: prelude.concatMap enumerate (builtins.filter isNode (builtins.attrValues registry));
 
+  # The guards in one node's `includes`, each as `{ position; }`. A guard has no edge until its
+  # condition is decided, and the edge relation holds only decided edges (ADR-0019). A guard never
+  # walked is not "off", and a consumer can refuse it only if it is told, so its position is
+  # published beside the edges.
+  isConditional = inc: ref.isGuardLeaf inc && !(inc.__keyRef or false) && !(inc ? key);
+  conditionalAt =
+    node:
+    map (position: { inherit position; }) (
+      builtins.filter (i: isConditional (builtins.elemAt node.includes i)) (
+        builtins.genList (i: i) (builtins.length node.includes)
+      )
+    );
+
   # Extract one node's includes-edges. by-value: the target's `.key`. by-key (keyRef): an `@ref:` token
-  # carrying the parsed ref. A raw-fn / guard include with no readable key contributes no federated
-  # edge in the base mechanism.
+  # carrying the parsed ref. A guard adds no edge (`conditionalAt` reports it); any other shape is
+  # refused by name.
   edgesOf =
     door: resolveKey: node:
     prelude.concatMap (
@@ -73,8 +86,14 @@ let
             parsedRef = null;
           }
         ]
-      else
+      else if isConditional inc then
         [ ]
+      else
+        throw "${door}: aspect '${node.key}' has an includes entry ${
+          if builtins.isAttrs inc then "that is a set with no `key`" else "of type ${builtins.typeOf inc}"
+        }, expected an aspect value, a `keyRef`, a string naming an aspect of this source, or a guard${
+          if builtins.isPath inc then "; `import` the path to include what it holds" else ""
+        }"
     ) node.includes;
 
   # `door` is the published door the caller invoked — this library's `normalize`, or `link`, which
@@ -123,6 +142,7 @@ in
     normalize
     normalizeAt
     isNode
+    conditionalAt
     hasRefPrefix
     refPrefix
     ;

@@ -51,6 +51,7 @@ let
     unresolvedRelatumRefusal
     missingKeySemanticsRefusal
     undeclaredHoleRefusal
+    unrecognisedIncludeRefusal
     ;
 
   # A fixture is the call's data, `{ sources; edges ?; }`: the sources are the subject, the rest the options.
@@ -285,6 +286,43 @@ in
       };
     };
   };
+
+  # ── AN INCLUDES ENTRY OF NO RECOGNISED SHAPE, BY ITS OWN TEXT ──
+  # `ci/tests/normalize.nix`'s `test-an-unrecognised-include-is-refused` is the boolean half.
+  config.flake.testsError.include-shape-refusals =
+    let
+      refused = door: registry: got: repair: {
+        expr =
+          if door == "gen-link.link" then
+            (genLink.link { } [
+              {
+                inherit registry;
+                keySemantics = { };
+              }
+            ]).graph.edges
+          else
+            (genLink.normalize registry).edges;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly (unrecognisedIncludeRefusal door "user" got repair);
+        };
+      };
+      hand = include: refused "gen-link.link" (fixtures.handRegistry include);
+    in
+    {
+      test-a-number = hand 42 "of type int" "";
+      test-a-function = hand (x: x) "of type lambda" "";
+      test-a-set-with-no-key = hand { nixos = { }; } "that is a set with no `key`" "";
+      test-a-path-in-a-typed-registry-names-import =
+        refused "gen-link.link" (fixtures.typedRegistry ./tests-error.nix) "of type path"
+          "; `import` the path to include what it holds";
+      test-null-in-a-typed-registry =
+        refused "gen-link.link" (fixtures.typedRegistry null) "of type null"
+          "";
+      test-through-normalize-names-normalize =
+        refused "gen-link.normalize" (fixtures.handRegistry 42) "of type int"
+          "";
+    };
 
   # The doors' refusals, message pinned on the real path, and the
   # refusals `link` reaches named as `gen-link.link` (R6).

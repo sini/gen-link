@@ -347,4 +347,101 @@ in
       dbreq = "a/apps/media/pg";
     };
   };
+
+  # ── A GUARD IN `includes` IS NOT AN EDGE, AND THE RESULT SAYS SO ──
+  # The guards are at positions 0 and 2, so neither a report of the first alone nor of the edges passes.
+  flake.tests.link.test-a-guarded-include-is-reported = {
+    expr = fixtures.conditionalOf (genLink.link { } fixtures.guardedSources);
+    expected."left/app" = [
+      { position = 0; }
+      { position = 2; }
+    ];
+  };
+  # The requirer is named as every other field names it: after `alias`.
+  flake.tests.link.test-a-guarded-include-is-reported-under-the-alias = {
+    expr = fixtures.conditionalOf (
+      genLink.link { } (
+        map (
+          s: if s.origin == [ "left" ] then s // { alias.app = "tools/app"; } else s
+        ) fixtures.guardedSources
+      )
+    );
+    expected."left/tools/app" = [
+      { position = 0; }
+      { position = 2; }
+    ];
+  };
+  # ★ THE CONTROL, SAME FEDERATION. The guards name `core/d`, and no relation holds it: the edge
+  # relation and the manifest carry the decided include alone.
+  flake.tests.link.test-control-a-guard-adds-no-edge = {
+    expr =
+      let
+        linked = genLink.link { } fixtures.guardedSources;
+        ends = map (e: {
+          inherit (e) from to;
+        });
+      in
+      {
+        edges = ends linked.graph.edges;
+        manifest = ends linked.manifest;
+        resolved = builtins.attrNames linked.resolved;
+        nodesForce = (builtins.tryEval (builtins.deepSeq linked.nodes true)).success;
+      };
+    expected =
+      let
+        edge = {
+          from = "left/app";
+          to = "core/c";
+        };
+      in
+      {
+        edges = [ edge ];
+        manifest = [ edge ];
+        resolved = [ "left/app" ];
+        nodesForce = true;
+      };
+  };
+  flake.tests.link.test-control-no-guard-reports-nothing = {
+    expr = fixtures.conditionalOf fixtures.wired;
+    expected = { };
+  };
+  # By value, a guard, by key and by name in one list: the guard takes no edge from its neighbours.
+  flake.tests.link.test-control-a-guard-among-every-include-form-keeps-their-edges = {
+    expr =
+      let
+        registry =
+          (mkAspectRegistry {
+            keySemantics = ks;
+            modules = [
+              (
+                { config, ... }:
+                {
+                  config.aspects = {
+                    hemline.placket.nixos = { };
+                    bartack.includes = [
+                      config.aspects.hemline.placket
+                      (aspects.guard aspects.pred.always { })
+                      (aspects.keyRef "mill/stitch")
+                      "hemline/placket"
+                    ];
+                  };
+                }
+              )
+            ];
+          }).config.aspects;
+        linked = genLink.link { } [
+          {
+            inherit registry;
+            keySemantics = ks;
+            origin = [ "corpus" ];
+          }
+        ];
+      in
+      map (e: "${e.from} -> ${e.to}") linked.graph.edges;
+    expected = [
+      "corpus/bartack -> corpus/hemline/placket"
+      "corpus/bartack -> mill/stitch"
+      "corpus/bartack -> corpus/hemline/placket"
+    ];
+  };
 }
