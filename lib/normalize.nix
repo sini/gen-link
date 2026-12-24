@@ -43,6 +43,23 @@ let
       builtins.genList (i: i) (builtins.length node.includes)
     );
 
+  # The position a refusal names. `edgesOf` reads the entries in order, so the one it refuses is the
+  # first that is none of the four shapes; it is looked for only once there is a refusal to write.
+  firstUnrecognised =
+    node:
+    let
+      recognised =
+        inc:
+        builtins.isString inc
+        || isGuard inc
+        || builtins.isAttrs inc && ((inc.__keyRef or false) || inc ? key);
+    in
+    builtins.head (
+      builtins.filter (i: !(recognised (builtins.elemAt node.includes i))) (
+        builtins.genList (i: i) (builtins.length node.includes)
+      )
+    );
+
   # Extract one node's includes-edges. by-value: the target's `.key`. by-key (keyRef): an `@ref:` token
   # carrying the parsed ref. A guard adds no edge (`guardsAt` finds it); any other shape is
   # refused by name.
@@ -88,8 +105,11 @@ let
       else
         throw "${door}: aspect '${node.key}' has an includes entry ${
           if builtins.isAttrs inc then "that is a set with no `key`" else "of type ${builtins.typeOf inc}"
-        }, expected an aspect value, a `keyRef`, a string naming an aspect of this source, or a guard${
-          if builtins.isPath inc then "; `import` the path to include what it holds" else ""
+        } at position ${toString (firstUnrecognised node)}, expected an aspect value, a `keyRef`, a string naming an aspect of this source, or a guard${
+          if builtins.isPath inc then
+            "; a path is not read: define what it holds as a named aspect, and include that aspect by its name"
+          else
+            ""
         }"
     ) node.includes;
 

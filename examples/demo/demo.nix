@@ -95,5 +95,7 @@ in
 {
   inherit result;
   inherit (result) manifest;
-  report = "gen-link demo: ${toString (builtins.length result.manifest)} cross-origin edge(s) bound";
+  report = "gen-link demo: ${
+    toString (builtins.length (builtins.filter (r: r.kind != "guard") result.manifest))
+  } cross-origin edge(s) bound";
 }

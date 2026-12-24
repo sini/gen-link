@@ -321,7 +321,8 @@ in
     what: identifier:
     "gen-link.link: ${what} names '${identifier}', which is not in the federation (check origin/path, or add its source)";
 
-  # An entry in `includes` of no shape the library reads. `got` is what it is; a path also names its repair.
+  # An entry in `includes` of no shape the library reads. `got` is what it is and where; a path also names
+  # its repair.
   unrecognisedIncludeRefusal =
     door: aspect: got: repair:
     "${door}: aspect '${aspect}' has an includes entry ${got}, expected an aspect value, a `keyRef`, a string naming an aspect of this source, or a guard${repair}";

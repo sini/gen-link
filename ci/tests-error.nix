@@ -310,18 +310,35 @@ in
       hand = include: refused "gen-link.link" (fixtures.handRegistry include);
     in
     {
-      test-a-number = hand 42 "of type int" "";
-      test-a-function = hand (x: x) "of type lambda" "";
-      test-a-set-with-no-key = hand { nixos = { }; } "that is a set with no `key`" "";
-      test-a-path-in-a-typed-registry-names-import =
-        refused "gen-link.link" (fixtures.typedRegistry ./tests-error.nix) "of type path"
-          "; `import` the path to include what it holds";
+      test-a-number = hand 42 "of type int at position 0" "";
+      test-a-function = hand (x: x) "of type lambda at position 0" "";
+      test-a-set-with-no-key = hand { nixos = { }; } "that is a set with no `key` at position 0" "";
+      test-a-path-in-a-typed-registry-names-the-repair =
+        refused "gen-link.link" (fixtures.typedRegistry ./tests-error.nix) "of type path at position 0"
+          "; a path is not read: define what it holds as a named aspect, and include that aspect by its name";
       test-null-in-a-typed-registry =
-        refused "gen-link.link" (fixtures.typedRegistry null) "of type null"
+        refused "gen-link.link" (fixtures.typedRegistry null) "of type null at position 0"
           "";
       test-through-normalize-names-normalize =
-        refused "gen-link.normalize" (fixtures.handRegistry 42) "of type int"
+        refused "gen-link.normalize" (fixtures.handRegistry 42) "of type int at position 0"
           "";
+      # After one entry of each recognised shape, and before a second that is refused.
+      test-the-first-refused-entry-names-its-position =
+        let
+          registry = fixtures.handRegistry null;
+        in
+        refused "gen-link.link" {
+          user = registry.user // {
+            includes = [
+              (aspects.keyRef "y/apps/media/pg")
+              "user"
+              registry.user
+              (fixtures.guard { })
+              42
+              null
+            ];
+          };
+        } "of type int at position 4" "";
     };
 
   # The doors' refusals, message pinned on the real path, and the

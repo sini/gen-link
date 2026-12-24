@@ -559,4 +559,30 @@ in
       "corpus/bartack -> corpus/hemline/placket"
     ];
   };
+
+  # ── THE REPAIR A PATH'S REFUSAL NAMES WORKS ──
+  # What the file holds, defined as a named aspect and included by that name, has its edge. The same
+  # content written into `includes` is an anonymous aspect, and is refused.
+  flake.tests.link.test-what-a-path-holds-is-included-by-a-name = {
+    expr =
+      let
+        edges =
+          tree:
+          map (e: "${e.from} -> ${e.to}") (genLink.link { } [ (fixtures.srcOf [ "left" ] tree) ]).graph.edges;
+      in
+      {
+        named = edges {
+          extra = import ./_fixtures/attrs.nix;
+          user.includes = [ "extra" ];
+        };
+        anonymous =
+          (builtins.tryEval (
+            builtins.deepSeq (edges { user.includes = [ (import ./_fixtures/attrs.nix) ]; }) true
+          )).success;
+      };
+    expected = {
+      named = [ "left/user -> left/extra" ];
+      anonymous = false;
+    };
+  };
 }
