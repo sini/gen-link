@@ -1,6 +1,7 @@
 # Resolution manifest (design Resolved decision 1 + §Architecture): a PURE returned value recording
 # every cross-origin edge federation bound — each endpoint under its IDENTIFIER and its node KIND,
-# plus the edges that produced it (the flake.lock pattern, Dolstra 2006). Diffable; gen-link writes
+# plus the edges that produced it (the flake.lock pattern, Dolstra 2006), and every guard written in an
+# aspect's `includes`, whose edges are not decided. Diffable; gen-link writes
 # NOTHING to disk (a consumer may serialize a gen-link.lock, out of scope here).
 #
 # ── WHAT A ROW CARRIES, AND WHY IT CARRIES EXACTLY THIS ──
@@ -17,7 +18,7 @@
 # consumer holding a row of a mixed-kind federation cannot name the kind to mint with.
 #
 # ★★★ THE FIELD NAMES ARE DELIBERATELY NOT `kind`. This record already has a `kind`, and it means the
-# ROW's sort — `"includes"` or `"hole"`, a property of the RELATION. A node's kind is a different
+# ROW's sort — `"includes"`, `"hole"` or `"guard"`, a property of the RELATION. A node's kind is a different
 # vocabulary on a different substrate, so the endpoint fields are qualified by the endpoint they
 # describe: `from`/`fromKind`, `to`/`toKind`. Reusing `kind` for both would put two vocabularies on
 # one name, which is the conflation this whole migration exists to remove rather than relocate.
@@ -26,6 +27,10 @@
 # whose kind nobody supplied — silently claiming one kind for a node of another, which is precisely
 # the mixed-kind failure the field exists to prevent. An absent kind is a caller that has not decided,
 # and that must be a refusal rather than a guess.
+#
+# ★ A GUARD ROW HAS ONE ENDPOINT: `{ kind = "guard"; from; fromKind; position; }`, the aspect and the
+# guard's place in its `includes`. What the guard may include is not known, so the row has no `to`,
+# `toKind` or `via`. `link` writes these rows; `entry` builds the two-endpoint rows only.
 { prelude }:
 let
   # `entry { via ?; } { kind; from; fromKind; to; toKind; }`.
@@ -74,11 +79,22 @@ let
   # than an omission: a node has ONE kind, so the kinds are a function of `from` and `to` and cannot
   # separate two rows this key already ties. Adding them would lengthen the key without making it
   # more total.
+  #
+  # A guard row has no target, so its key is its aspect; the guards of one aspect follow `includes`,
+  # by position as a number (as text, 10 would come before 2).
   order =
+    let
+      keyOf =
+        r:
+        if r.kind == "guard" then "guard|${r.from}" else "${r.kind}|${r.from}->${r.to}|${toString r.via}";
+    in
     entries:
     prelude.sort (
       a: b:
-      "${a.kind}|${a.from}->${a.to}|${toString a.via}" < "${b.kind}|${b.from}->${b.to}|${toString b.via}"
+      if a.kind == "guard" && b.kind == "guard" && a.from == b.from then
+        a.position < b.position
+      else
+        keyOf a < keyOf b
     ) entries;
 in
 {

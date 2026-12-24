@@ -114,7 +114,7 @@ in
     originLabel
     renderOrigin
     ;
-  parsePath = aspects.parsePath;
+  inherit (aspects) parsePath isGuardLeaf;
   inherit
     selfName
     nodeIdentifier

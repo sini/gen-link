@@ -347,4 +347,216 @@ in
       dbreq = "a/apps/media/pg";
     };
   };
+
+  # ── A GUARD IN `includes` IS NOT AN EDGE, AND THE MANIFEST SAYS SO ──
+  # The guards are at positions 0, 2 and 3, so neither a report of the first alone nor of the edges
+  # passes. The empty guard and the one with settings only have rows too: gen-link does not open a guard.
+  flake.tests.link.test-a-guarded-include-has-a-manifest-row = {
+    expr = fixtures.guardRowsOf (genLink.link { } fixtures.guardedSources);
+    expected = [
+      {
+        kind = "guard";
+        from = "left/app";
+        fromKind = "aspect";
+        position = 0;
+      }
+      {
+        kind = "guard";
+        from = "left/app";
+        fromKind = "aspect";
+        position = 2;
+      }
+      {
+        kind = "guard";
+        from = "left/app";
+        fromKind = "aspect";
+        position = 3;
+      }
+    ];
+  };
+  # The requirer is named as every other field names it: after `alias`.
+  flake.tests.link.test-a-guard-row-names-the-aspect-under-its-alias = {
+    expr = fixtures.guardRowsOf (
+      genLink.link { } (
+        map (
+          s: if s.origin == [ "left" ] then s // { alias.app = "tools/app"; } else s
+        ) fixtures.guardedSources
+      )
+    );
+    expected = [
+      {
+        kind = "guard";
+        from = "left/tools/app";
+        fromKind = "aspect";
+        position = 0;
+      }
+      {
+        kind = "guard";
+        from = "left/tools/app";
+        fromKind = "aspect";
+        position = 2;
+      }
+      {
+        kind = "guard";
+        from = "left/tools/app";
+        fromKind = "aspect";
+        position = 3;
+      }
+    ];
+  };
+  # ★ THE CONTROL, SAME FEDERATION. The guards name `core/d`, and no relation holds it: the edge
+  # relation and the manifest's `includes` rows carry the decided include alone.
+  flake.tests.link.test-control-a-guard-adds-no-edge = {
+    expr =
+      let
+        linked = genLink.link { } fixtures.guardedSources;
+        ends = map (e: {
+          inherit (e) from to;
+        });
+      in
+      {
+        edges = ends linked.graph.edges;
+        manifest = ends (builtins.filter (row: row.kind == "includes") linked.manifest);
+        resolved = builtins.attrNames linked.resolved;
+        nodesForce = (builtins.tryEval (builtins.deepSeq linked.nodes true)).success;
+      };
+    expected =
+      let
+        edge = {
+          from = "left/app";
+          to = "core/c";
+        };
+      in
+      {
+        edges = [ edge ];
+        manifest = [ edge ];
+        resolved = [ "left/app" ];
+        nodesForce = true;
+      };
+  };
+  flake.tests.link.test-control-no-guard-no-guard-row = {
+    expr = map (row: row.kind) fixtures.wired.manifest;
+    expected = [
+      "hole"
+      "includes"
+    ];
+  };
+  # Eleven includes with guards at positions 2 and 10, which text order would swap.
+  flake.tests.link.test-guard-rows-follow-the-position-as-a-number = {
+    expr = map (row: row.position) (
+      fixtures.guardRowsOf (
+        genLink.link { } [
+          (fixtures.srcOf [ "left" ] {
+            app.includes = builtins.genList (
+              i: if i == 2 || i == 10 then fixtures.guard { } else aspects.keyRef "left/user"
+            ) 11;
+            user.nixos = { };
+          })
+        ]
+      )
+    );
+    expected = [
+      2
+      10
+    ];
+  };
+  # Rows of every sort, handed over reversed: the guard rows come first, and the others keep the order
+  # they have without them.
+  flake.tests.link.test-guard-rows-leave-the-order-of-the-others = {
+    expr =
+      let
+        row =
+          kind: from: to: via:
+          genLink.entry { inherit via; } {
+            inherit kind from to;
+            fromKind = "aspect";
+            toKind = "aspect";
+          };
+        guardRow = from: position: {
+          kind = "guard";
+          inherit from position;
+          fromKind = "aspect";
+        };
+        others = [
+          (row "includes" "b/x" "a/y" null)
+          (row "hole" "b/x" "a/y" "dbreq")
+          (row "includes" "b/x" "a/x" null)
+          (row "hole" "b/x" "a/y" "cachereq")
+          (row "hole" "a/z" "b/x" "dbreq")
+        ];
+        guards = [
+          (guardRow "b/x" 10)
+          (guardRow "b/x" 2)
+          (guardRow "a/z" 3)
+        ];
+        show =
+          r:
+          if r.kind == "guard" then
+            "guard ${r.from} ${toString r.position}"
+          else
+            "${r.kind} ${r.from} ${r.to} ${toString r.via}";
+      in
+      {
+        without = map show (genLink.order others);
+        "with" = map show (genLink.order (others ++ guards));
+      };
+    expected =
+      let
+        without = [
+          "hole a/z b/x dbreq"
+          "hole b/x a/y cachereq"
+          "hole b/x a/y dbreq"
+          "includes b/x a/x "
+          "includes b/x a/y "
+        ];
+      in
+      {
+        inherit without;
+        "with" = [
+          "guard a/z 3"
+          "guard b/x 2"
+          "guard b/x 10"
+        ]
+        ++ without;
+      };
+  };
+  # By value, a guard, by key and by name in one list: the guard takes no edge from its neighbours.
+  flake.tests.link.test-control-a-guard-among-every-include-form-keeps-their-edges = {
+    expr =
+      let
+        registry =
+          (mkAspectRegistry {
+            keySemantics = ks;
+            modules = [
+              (
+                { config, ... }:
+                {
+                  config.aspects = {
+                    hemline.placket.nixos = { };
+                    bartack.includes = [
+                      config.aspects.hemline.placket
+                      (aspects.guard aspects.pred.always { })
+                      (aspects.keyRef "mill/stitch")
+                      "hemline/placket"
+                    ];
+                  };
+                }
+              )
+            ];
+          }).config.aspects;
+        linked = genLink.link { } [
+          {
+            inherit registry;
+            keySemantics = ks;
+            origin = [ "corpus" ];
+          }
+        ];
+      in
+      map (e: "${e.from} -> ${e.to}") linked.graph.edges;
+    expected = [
+      "corpus/bartack -> corpus/hemline/placket"
+      "corpus/bartack -> mill/stitch"
+      "corpus/bartack -> corpus/hemline/placket"
+    ];
+  };
 }

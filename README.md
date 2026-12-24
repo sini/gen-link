@@ -27,7 +27,7 @@ A collection of aspects is a **labeled graph, not a tree of values** (Néron 201
 
 `link` federates a list of sources in six steps (§[The `link` Conductor](#the-link-conductor)). Two edge kinds, and only two — Backpack's import/signature duality (Kilpatrick 2014):
 
-- **`includes` are concrete** — the target node exists. Authored by-value (`includes = [ config.aspects.base ]`) or by-key (`aspects.keyRef "y/apps/pg"`); at the graph level the distinction disappears — both become edges between node ids, relabeled identically by the origin-rewrite.
+- **`includes` are concrete** — the target node exists. Authored by-value (`includes = [ config.aspects.base ]`) or by-key (`aspects.keyRef "y/apps/pg"`); at the graph level the distinction disappears — both become edges between node ids, relabeled identically by the origin-rewrite. To include an aspect from another source, use `keyRef "<origin>/<aspect>"`. Do not include it by its value: if your own source has an aspect with the same key, the edge goes to yours, without a message.
 - **holes are parametric** — a facet-require to a not-yet-present node, filled by `edges` at instantiation, and the only edge that folds into instantiation identity.
 
 **Distinct origins make the union disjoint, and `link` checks that they are distinct.** Two flakes that each define `apps/media/pg` become distinct nodes because origin is a datum in the one content-address formula (§[Public API](#public-api) — Identity). **Instantiation creates identity** applicatively (Leroy 1995): `y/foo` wired to `self/pg` is a different node from `y/foo` wired to `y/pg`.
@@ -112,11 +112,11 @@ link {
       alias = { "apps/media/pg" = "apps/media/postgres"; }; }                    # per-node rename
 ]
 → {
-  graph    = <origin-disjoint merged gen-scope subgraph>;   # not stored by gen-link
-  manifest = <ordered list of { kind; from; to; via }>;     # diffable: cross-origin edges bound
+  graph    = <origin-disjoint merged gen-scope subgraph>;   # not stored by gen-link; its edges are the certain includes only
+  manifest = <ordered list of { kind; from; to; via }>;     # diffable: cross-origin edges bound, and one { kind = "guard"; from; fromKind; position; } per guard in an aspect's includes
   nodes    = { <id> = { origin; node }; };                  # the id → source-node index
   bound    = [ { identifier; relata; origin; node; identity } ];   # what `edges` bound, with the minted identity
-  resolved = { <requirerId> = <resolved provider tags | null>; };   # per-requirer cross-origin resolution
+  resolved = { <requirerId> = <resolved provider tags | null>; };   # per-requirer cross-origin resolution; not final for an aspect with a guard row in the manifest
 }
 ```
 
@@ -127,7 +127,7 @@ link {
 3. **Mint, in staged passes.** Each `edges` entry contributes a RELATUM to its requirer — label the facet name, value the filler's identifier — and every merged node is emitted to gen-scope's `mintStrata` at a pass derived from the edges graph. A relatum resolves only against what strictly earlier passes settled, so an ill-founded filling (a node filling its own hole, or a cycle) cannot resolve and is refused by name. An unwired required facet is a separate, loud, named error — forced on **every** field of the result, so the refusal is a property of the call rather than of a consumer that happened to read the manifest.
 4. **Resolve cross-origin references.** Declare a gen-view `referenceResolution` (the forward `includes` arm, Néron et al. 2015 rule (X)) over the merged graph *as the scope*, injecting that same gen-scope as its query authority, with no boundary marks declared (`marks = _: [ ]`: the federation has no boundary vocabulary, and gen-view requires the field rather than defaulting it). Resolution is active-edge-driven and lazy — gen-link does not scan.
 5. **Type-check each active cross-origin edge.** Capability → gen-algebra `record` (`requires ⊆ provides`); refined → gen-schema `checkRefinements`. A type failure is a loud, named error at the edge.
-6. **Record the manifest.** Every cross-origin `includes` edge and every wired hole is written to the manifest with both endpoints' ids — the `flake.lock` pattern (Dolstra 2006) applied to cross-origin edges.
+6. **Record the manifest.** Every cross-origin `includes` edge that does not depend on a condition, and every wired hole, is written to the manifest with both endpoints' ids — the `flake.lock` pattern (Dolstra 2006) applied to cross-origin edges. An include behind a guard has no edge until its condition is decided: `graph.edges` holds the certain includes only, and `resolved` is read from them, so it is not final for an aspect with a guard. The manifest has one row for every guard written in an aspect's `includes`, `{ kind = "guard"; from; fromKind; position; }`, with no `to`, `toKind` or `via`. Read those rows before you order, count or lock the edges. gen-link does not open a guard, so the row is there whatever the guard holds, and one that names an aspect that does not exist, or a source that is not listed, links without an error. An aspect that is itself a guard is not a node, and `link`'s result does not mention it or what it includes.
 
 Steps 1–2 are the "disjoint-union + relabel" owned row; step 6 is the "resolution manifest" owned row; steps 3–5 delegate. gen-link mints nothing itself: what it owns of step 3 is the pass derivation and the emitter list. gen-link holds no graph between calls — the merged `graph` is a gen-scope value returned to the caller.
 
@@ -234,8 +234,8 @@ a computed value a human cannot read back, while the coordinates are the functio
 a tool can reproduce or query the output from the rows and the identity rebuilds from them.
 
 Each endpoint carries its node's **kind** alongside its identifier, under `fromKind` / `toKind` —
-names deliberately distinct from the row's own `kind`, which means the row's sort (`"includes"` or
-`"hole"`) and is a property of the relation rather than of either endpoint. One string per endpoint
+names deliberately distinct from the row's own `kind`, which means the row's sort (`"includes"`,
+`"hole"` or `"guard"`) and is a property of the relation rather than of either endpoint. One string per endpoint
 is what keeps the rebuild total once a federation mixes kinds: an identity is `"<kind>:" + digest`,
 so the kind is only the tag prefix, and once the identity stops being serialized no other field
 carries it. Without it a consumer holding a row could not name the kind to mint with.
@@ -250,11 +250,11 @@ carries it. Without it a consumer holding a row could not name the kind to mint 
 
 ### Federation Steps
 
-| Function        | Signature                                                    | Semantics                                                                                                                                                                                                                                  |
-| --------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `normalize`     | `registry → { nodesByKey; edges; refByToken }`               | Registry → source-relative, origin-free includes-graph. No content re-evaluation (bounded WHNF head-touch only).                                                                                                                           |
-| `originStamp`   | `{ alias ? {} } → origin → normalized → { graph; idToNode }` | The origin-rewrite: uniform relabel over gen-scope `gmap` (by-value and by-key edges alike) + per-node `alias`, refused by name when it would give two aspects one name or names no aspect of the source.                                  |
-| `disjointUnion` | `[ { graph; idToNode } ] → { graph; idToNode }`              | `overlay` the origin-stamped subgraphs (gen-scope union monoid). Refuses subgraphs that share an identifier. It compares names, not origins: two subgraphs at one origin with no common name still join. `link` refuses any shared origin. |
+| Function        | Signature                                                    | Semantics                                                                                                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `normalize`     | `registry → { nodesByKey; edges; refByToken }`               | Registry → source-relative, origin-free includes-graph. No content re-evaluation (bounded WHNF head-touch only). A guard in `includes` adds no edge and is not reported here; `link` gives it a manifest row. An entry of no recognised shape is refused by name. |
+| `originStamp`   | `{ alias ? {} } → origin → normalized → { graph; idToNode }` | The origin-rewrite: uniform relabel over gen-scope `gmap` (by-value and by-key edges alike) + per-node `alias`, refused by name when it would give two aspects one name or names no aspect of the source.                                                         |
+| `disjointUnion` | `[ { graph; idToNode } ] → { graph; idToNode }`              | `overlay` the origin-stamped subgraphs (gen-scope union monoid). Refuses subgraphs that share an identifier. It compares names, not origins: two subgraphs at one origin with no common name still join. `link` refuses any shared origin.                        |
 
 ### Facets & Contracts
 
@@ -269,10 +269,10 @@ carries it. Without it a consumer holding a row could not name the kind to mint 
 
 ### Manifest
 
-| Function | Signature                                                               | Semantics                                                                                                                                                                                                                                                                                    |
-| -------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entry`  | `{ via ? null } → { kind; from; fromKind; to; toKind } → manifestEntry` | Construct one manifest entry. `kind` is the ROW's sort (`∈ { "includes", "hole" }`); `fromKind`/`toKind` are the endpoint NODES' kinds. `via` is the one option; the five fields are one required open record (`from`/`to` have no natural order), and `via` given on it is refused by name. |
-| `order`  | `[ entry ] → [ entry ]`                                                 | Deterministic ordering for diff stability.                                                                                                                                                                                                                                                   |
+| Function | Signature                                                               | Semantics                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entry`  | `{ via ? null } → { kind; from; fromKind; to; toKind } → manifestEntry` | Construct one two-endpoint manifest entry. `kind` is the ROW's sort (`∈ { "includes", "hole" }`; the third sort, `"guard"`, has no `to`, `toKind` or `via`, and only `link` writes it); `fromKind`/`toKind` are the endpoint NODES' kinds. `via` is the one option; the five fields are one required open record (`from`/`to` have no natural order), and `via` given on it is refused by name. |
+| `order`  | `[ entry ] → [ entry ]`                                                 | Deterministic ordering for diff stability, over all three sorts. The guards of one aspect are ordered by position, as a number.                                                                                                                                                                                                                                                                 |
 
 ## Testing
 
@@ -297,7 +297,7 @@ nix flake check ./ci                       # build + run the full suite; unguard
 and `nix flake check ./ci` are unguarded: they read a git-filtered copy of the tree, so an untracked
 cell is silently absent and the run stays green.
 
-**185 tests across 20 suites** (`nix-unit --flake ./ci#tests` ⇒ `185/185 successful`): `alias`, `authority`, `conductor-oracle`, `contract`, `demo`, `doors`, `entry`, `facets`, `gen-ci-examples`, `identifier`, `link`, `lock-shape`, `minting`, `normalize`, `origins`, `purity`, `ref`, `rewrite`, `smoke`, and `union`. `identity` was renamed `identifier`, and `wire` split into `authority`, `lock-shape` and `minting`. The `purity` suite asserts the `lib/**` surface never touches `nixpkgs.lib`, enforcing the Class B invariant. `gen-ci-examples` is gen-harness's examples guard (declared in `ci/tests/examples.nix`, `gen.ci.examples`): it holds that `examples/` directory names equal the declared names, and that every declared example forces under `deepSeq`.
+**195 tests across 20 suites** (`nix-unit --flake ./ci#tests` ⇒ `195/195 successful`): `alias`, `authority`, `conductor-oracle`, `contract`, `demo`, `doors`, `entry`, `facets`, `gen-ci-examples`, `identifier`, `link`, `lock-shape`, `minting`, `normalize`, `origins`, `purity`, `ref`, `rewrite`, `smoke`, and `union`. `identity` was renamed `identifier`, and `wire` split into `authority`, `lock-shape` and `minting`. The `purity` suite asserts the `lib/**` surface never touches `nixpkgs.lib`, enforcing the Class B invariant. `gen-ci-examples` is gen-harness's examples guard (declared in `ci/tests/examples.nix`, `gen.ci.examples`): it holds that `examples/` directory names equal the declared names, and that every declared example forces under `deepSeq`.
 
 ## Theoretical Foundations
 

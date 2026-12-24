@@ -464,6 +464,19 @@ let
       manifestEntries = manifest.order (
         (map (manifestRow "includes" null) crossOriginEdges)
         ++ (map (e: manifestRow "hole" e.label e) minted.edges)
+        ++ guardRows
+      );
+      # One row per guard written in an aspect's `includes`, same-origin or not: gen-link does not open
+      # the guard, so what it may include, and from which origin, is not known.
+      guardRows = builtins.concatLists (
+        prelude.mapAttrsToList (
+          from: en:
+          map (position: {
+            kind = "guard";
+            inherit from position;
+            fromKind = kindOf from;
+          }) (normalize.guardsAt en.node)
+        ) merged.idToNode
       );
     in
     # ★★ THE COMPLETENESS GUARD IS A PROPERTY OF THE CALL, NOT OF A READING PATTERN. It used to be
@@ -475,6 +488,7 @@ let
     # because forcing every node's content-address is what a caller reading only `graph` is asking
     # not to pay. The guard here is a walk over the merged nodes' facet values.)
     prelude.mapAttrs (_field: value: builtins.deepSeq unwiredHoleGuard value) {
+      # The edges are the certain includes only: a guard's is not among them, and has a manifest row.
       graph = merged.graph;
       # Both guards RUN before the manifest is observed: the completeness guard first, because an
       # unwired hole is an authoring omission whose message names the repair, then the mint, whose
@@ -499,6 +513,7 @@ let
           inherit (minted.nodes.${w.identifier}) identity;
         }
       ) wired;
+      # Read from the certain includes, so not final for an aspect with a guard row in the manifest.
       inherit resolved;
     };
 in
