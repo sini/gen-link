@@ -318,5 +318,3 @@ cell is silently absent and the run stays green.
 | Nominal inhabitance (class IS-A)                                                                          | Pierce (2002) "Types and Programming Languages" §19.3                                                                                            |
 | Defunctionalize hole-fillings to data before hashing                                                      | Reynolds (1972) "Definitional Interpreters for Higher-Order Programming Languages"                                                               |
 | Dataflow-conduit homonym disambiguation (`pipe.channel`, NOT keySemantics channel)                        | Kahn (1974) "The Semantics of a Simple Language for Parallel Programming"                                                                        |
-
-See the full design in [`papers/den-architecture/gen-specs/gen-link/2026-07-24-gen-link-design.md`](https://github.com/sini/den) and the canonical [`REFERENCE.md`](https://github.com/sini/den).
