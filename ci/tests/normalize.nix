@@ -75,7 +75,7 @@ in
     expected = [ "y" ];
   };
 
-  # An entry of no recognised shape used to add no edge and say nothing.
+  # An entry of no recognised shape adds no edge, so it is refused rather than dropped in silence.
   flake.tests.normalize.test-an-unrecognised-include-is-refused = {
     expr = builtins.mapAttrs (_: include: edgesRead (fixtures.handRegistry include)) {
       number = 42;
