@@ -7,6 +7,7 @@
   prelude,
   algebra,
   schema,
+  facets,
 }:
 let
   inherit (algebra) record;
@@ -27,16 +28,43 @@ let
     else
       throw "${door}: edge '${edgeName}' fails capability — provider missing required tag(s): ${builtins.concatStringsSep ", " missing} (provides: ${builtins.concatStringsSep ", " provides})";
 
-  # refined: delegate to checkRefinements; a non-empty violation list is a loud error.
+  # A value as a refusal shows it: a scalar as written, a long string cut, anything else by its type alone.
+  shown =
+    v:
+    if builtins.isString v then
+      "the string ${
+        builtins.toJSON (if builtins.stringLength v > 60 then builtins.substring 0 60 v + "…" else v)
+      }"
+    else if builtins.isInt v || builtins.isFloat v || builtins.isBool v || v == null then
+      builtins.toJSON v
+    else if builtins.isFunction v then
+      "a function"
+    else
+      "a ${builtins.typeOf v}";
+
+  # refined: delegate to checkRefinements, which judges the base type and then the conditions; a non-empty
+  # list is a loud error. A type carrying no `__schema` has nothing to judge by, so it is refused; null alone
+  # is the direct door's "no type", which `link` refuses before it asks.
   refined =
     door: edgeName: refinedType: value:
     let
-      violations = schema.checkRefinements edgeName refinedType value;
+      innermost = type: if type ? __schema then innermost type.__schema.baseType else type;
+      written = facets.unwrapped value;
+      violations =
+        builtins.addErrorContext "${door}: while checking the refined contract of edge '${edgeName}'"
+          (schema.checkRefinements edgeName refinedType value);
     in
-    if violations == [ ] then
+    if refinedType != null && !(builtins.isAttrs refinedType && refinedType ? __schema) then
+      throw "${door}: edge '${edgeName}' was given a type that is not a refined type; build it with `genSchema.refined <base> <refinements>`"
+    else if violations == [ ] then
       value
+    else if (builtins.head violations).unset or false then
+      throw "${door}: edge '${edgeName}' has no value to check: ${(builtins.head violations).message}"
+    # A function where the type wants none waits for a context (a host, a user), so there is no value to judge yet.
+    else if builtins.isFunction written && !((innermost refinedType).check written) then
+      throw "${door}: edge '${edgeName}' is undecided at the link — expected ${refinedType.name or "?"}, found a function, which waits for a context; write a plain value"
     else
-      throw "${door}: edge '${edgeName}' fails refinement — ${
+      throw "${door}: edge '${edgeName}' fails refinement — expected ${refinedType.name or "?"}, found ${shown written}: ${
         builtins.concatStringsSep "; " (map (v: v.message) violations)
       }";
 

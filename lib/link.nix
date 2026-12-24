@@ -222,17 +222,37 @@ let
                 throw "gen-link.link: edges entry '${requirerRef}.${facet}' names no declared hole on '${identifier}' (declared: ${
                   if holes == [ ] then "none" else builtins.concatStringsSep ", " holes
                 }). Declare the hole (`${facet} = { requires = [ … ]; }`, with a `category = \"facet\"` keySemantics entry) or drop the filling."
+              # The type would never be read, and every value would pass.
+              else if rKs.${facet} ? refinedType && facets.contractOf rKs facet != "refined" then
+                throw "${door}: facet '${facet}' carries a `refinedType`, but its contract is '${facets.contractOf rKs facet}', so the type would never be read; declare `contract = \"refined\"`"
               else if facets.contractOf rKs facet == "refined" then
-                contract.refined door edgeName
-                  # A refined facet TYPES the edge with a gen-schema refined TYPE. gen-schema
-                  # `checkRefinements` reads `type.__schema.refinements`, so it MUST be handed a proper
-                  # refined type (`genSchema.refined <base> <refinements>`), NOT a raw refinements list —
-                  # a raw list carries no `__schema`, and the check silently no-ops (blind). The source
-                  # declares the facet's contract as a real refined type; gen-link reads THAT.
-                  (rKs.${facet}.refinedType
-                    or (throw "gen-link.link: facet '${facet}' declared refined but carries no `refinedType` (a genSchema.refined <base> <refinements> type)")
-                  )
-                  fEntry.node
+                let
+                  requires = facets.requiresOf rEntry.node facet;
+                  offer = "${requirerRef}#${facet} <- ${relata.${facet}}.${facet}.value";
+                  refinedType =
+                    rKs.${facet}.refinedType
+                      or (throw "gen-link.link: facet '${facet}' declared refined but carries no `refinedType` (a genSchema.refined <base> <refinements> type)");
+                  missing = facets.noValueReason (ksOf fEntry.origin) fEntry.node facet;
+                in
+                # The tags a refined hole asks for are owed as they are under `capability`; the value on top.
+                if !(builtins.isList requires) then
+                  throw "${door}: '${requirerRef}.${facet}.requires' is ${builtins.typeOf requires}, expected a list of tags"
+                else if
+                  requires != [ ]
+                  &&
+                    contract.capability door edgeName requires (facets.providesOf (ksOf fEntry.origin) fEntry.node)
+                    == null
+                then
+                  null
+                # A raw refinements list, or a type `genSchema.refined` did not build, carries no `__schema`, and
+                # `checkRefinements` would pass every value against it.
+                else if !(builtins.isAttrs refinedType && refinedType ? __schema) then
+                  throw "${door}: facet '${facet}' declares a `refinedType` that is not a refined type; build it with `genSchema.refined <base> <refinements>`"
+                else if missing != null then
+                  throw "${door}: edge '${edgeName}' has no value to check — '${relata.${facet}}' offers none at `${facet}`: ${missing}"
+                else
+                  # The verdict and not the value: `deepSeq` below would force what the type did not read.
+                  builtins.seq (contract.refined door offer refinedType fEntry.node.${facet}.value) null
               else
                 contract.capability door edgeName (facets.requiresOf rEntry.node facet) (
                   facets.providesOf (ksOf fEntry.origin) fEntry.node

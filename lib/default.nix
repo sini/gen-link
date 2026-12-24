@@ -29,8 +29,15 @@ let
       ;
   };
   union = import ./union.nix { inherit prelude scope; };
-  facets = import ./facets.nix { inherit prelude; };
-  contract = import ./contract.nix { inherit prelude algebra schema; };
+  facets = import ./facets.nix { inherit prelude ref; };
+  contract = import ./contract.nix {
+    inherit
+      prelude
+      algebra
+      schema
+      facets
+      ;
+  };
   manifest = import ./manifest.nix { inherit prelude; };
   link = import ./link.nix {
     inherit

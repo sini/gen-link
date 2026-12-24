@@ -7,9 +7,9 @@
   merge,
 }:
 let
-  # facet options MUST be declared (decision 2 / Fix 2): a raw slot carrying { provides|requires }.
+  # facet options MUST be declared (decision 2 / Fix 2): a slot carrying { provides|requires }, whose fields several modules can set.
   facetOpt = merge.mkOption {
-    type = merge.types.raw;
+    type = with merge.types; nullOr (either (lazyAttrsOf raw) raw);
     default = null;
   };
   keySemantics = {

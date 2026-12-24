@@ -30,6 +30,7 @@
   lib,
   genLink,
   genMerge,
+  genSchema,
   aspects,
   mkAspectRegistry,
   genPrelude,
@@ -708,5 +709,264 @@ in
       test-origin-label-list-of-set = cell "originLabel" [ { name = "y"; } ] "list holding a non-string";
       test-render-origin-set = cell "renderOrigin" { name = "y"; } "set";
       test-render-origin-string = cell "renderOrigin" "y" "string";
+    };
+
+  # ── THE REFINED CONTRACT, BY ITS OWN TEXTS ──
+  # `ci/tests/refined-link.nix` holds which values `link` admits. These cells hold what it says to a provider
+  # it refuses: a value the type rejects, no value at all, and a value that waits for a context are three
+  # texts, because their author does three different things about them.
+  config.flake.testsError.refined-refusals =
+    let
+      inherit
+        (import ./tests/_fixtures/refined.nix {
+          inherit
+            genLink
+            genMerge
+            genSchema
+            aspects
+            mkAspectRegistry
+            ;
+        })
+        capability
+        rawSlot
+        refinedFacet
+        sourceOf
+        ;
+      inherit (genMerge)
+        types
+        mkIf
+        mkDefault
+        mkForce
+        ;
+      refinedOver =
+        base: check: message:
+        refinedFacet (genSchema.refined base { inherit check message; });
+      keySemantics = {
+        nixos.category = "class";
+        dbcap = capability;
+        dbPort = refinedOver types.int (port: port >= 1024) "the database port must be 1024 or higher";
+        dbSocket = refinedOver types.str (
+          s: builtins.substring 0 1 s == "/"
+        ) "the socket must be an absolute path";
+        # The mistake is the condition's: `builtins.match` answers a list.
+        dbName = refinedOver types.str (
+          s: builtins.match "[a-z]+" s
+        ) "the database name must be lower case";
+        maybePort = refinedOver (types.nullOr types.int) (_: true) "never shown";
+        misspelt = refinedOver types.int (_: true) "never shown" // {
+          contract = "refine";
+        };
+        bare = refinedFacet types.int;
+        textPorts = refinedOver (types.attrsOf textPort) (_: true) "never shown";
+        textPortList = refinedOver (types.listOf textPort) (_: true) "never shown";
+        picky = refinedOver (types.mkOptionType {
+          name = "picky";
+          check = builtins.isInt;
+          merge =
+            _: definitions:
+            if (builtins.head definitions).value == 22 then
+              throw "22 is refused while merging"
+            else
+              (builtins.head definitions).value;
+        }) (_: true) "never shown";
+      };
+      # Text that becomes a port while merging, and is then refused as 22.
+      textPort = genSchema.refined (lib.types.coercedTo lib.types.str lib.toInt lib.types.int) {
+        check = port: port != 22;
+        message = "port 22 is taken";
+      };
+      # The base type's own merge refuses, and its text is lost to `tryEval`, so the refusal names the type.
+      mergeRefuses =
+        facet: type: found:
+        "${judged facet} fails refinement — expected ${type}, found ${found}: `<value>': reading it as type `${type}' threw, so that type's own merge refused it or a part of it throws; an option of that type shows the thrown text";
+      refusal =
+        {
+          facet,
+          provider,
+          requires ? [ ],
+          vocabulary ? keySemantics,
+          # what further modules define for `db/postgres`
+          more ? [ ],
+        }:
+        msg: {
+          expr =
+            (genLink.link { edges."app/wiki".${facet} = "db/postgres"; } [
+              (sourceOf "db" vocabulary (map (postgres: { inherit postgres; }) ([ provider ] ++ more)))
+              (sourceOf "app" vocabulary [ { wiki.${facet} = { inherit requires; }; } ])
+            ]).manifest;
+          expectedError = {
+            type = "ThrownError";
+            msg = exactly "gen-link.link: ${msg}";
+          };
+        };
+      # A switched-off field has no definition under the documented slot type, whose own text says so. This one is
+      # `link`'s, for a slot declared `raw`.
+      onRaw = lib.mapAttrs (
+        _: entry: entry // lib.optionalAttrs (entry ? option) { option = rawSlot; }
+      ) keySemantics;
+      judged = facet: "edge 'app/wiki#${facet} <- db/postgres.${facet}.value'";
+      offersNone =
+        facet:
+        "edge 'app/wiki#${facet} <- db/postgres' has no value to check — 'db/postgres' offers none at `${facet}`:";
+    in
+    {
+      test-a-port-out-of-range =
+        refusal
+          {
+            facet = "dbPort";
+            provider.dbPort.value = 543;
+          }
+          "${judged "dbPort"} fails refinement — expected int, found 543: the database port must be 1024 or higher";
+      test-a-relative-socket =
+        refusal
+          {
+            facet = "dbSocket";
+            provider.dbSocket.value = "run/postgresql";
+          }
+          "${judged "dbSocket"} fails refinement — expected string, found the string \"run/postgresql\": the socket must be an absolute path";
+      test-text-for-a-port =
+        refusal
+          {
+            facet = "dbPort";
+            provider.dbPort.value = "5432";
+          }
+          "${judged "dbPort"} fails refinement — expected int, found the string \"5432\": ${genMerge.verifyValue types.int "5432"}";
+      test-a-condition-that-answers-a-list =
+        refusal
+          {
+            facet = "dbName";
+            provider.dbName.value = "wiki";
+          }
+          "${judged "dbName"} fails refinement — expected string, found the string \"wiki\": the condition \"the database name must be lower case\" answered a value of type list, not true or false";
+      test-a-value-that-waits-for-a-host =
+        refusal
+          {
+            facet = "dbPort";
+            provider.dbPort.value = { host, ... }: if host == "laptop" then 5433 else 5432;
+          }
+          "${judged "dbPort"} is undecided at the link — expected int, found a function, which waits for a context; write a plain value";
+      test-a-slot-that-waits-for-a-host =
+        refusal
+          {
+            facet = "dbPort";
+            provider.dbPort = { host, ... }: { value = if host == "laptop" then 5433 else 5432; };
+          }
+          "${offersNone "dbPort"} what it sets there depends on a context, so it is undecided at the link; write a plain value";
+      test-nothing-set = refusal {
+        facet = "dbPort";
+        provider.nixos.services.postgresql.enable = true;
+      } "${offersNone "dbPort"} it sets nothing there";
+      test-a-misspelt-field = refusal {
+        facet = "dbPort";
+        provider.dbPort.port = 5432;
+      } "${offersNone "dbPort"} it sets no `value` (it sets: port)";
+      test-an-unknown-field-beside-the-value =
+        refusal
+          {
+            facet = "dbPort";
+            provider.dbPort = {
+              value = 5432;
+              port = 5432;
+            };
+          }
+          "${offersNone "dbPort"} it sets `port`, and a slot holds only `value`, `provides` and `requires`; if the whole set is the value, write `dbPort.value = { … }`";
+      test-a-bare-value = refusal {
+        facet = "dbPort";
+        provider.dbPort = 5432;
+      } "${offersNone "dbPort"} it sets a bare int; write `dbPort.value = …`";
+      test-a-bare-text = refusal {
+        facet = "dbPort";
+        provider.dbPort = "5432";
+      } "${offersNone "dbPort"} it sets a bare string; write `dbPort.value = …`";
+      test-a-bare-list = refusal {
+        facet = "dbPort";
+        provider.dbPort = [ 5432 ];
+      } "${offersNone "dbPort"} it sets a bare list; write `dbPort.value = …`";
+      test-a-bare-package = refusal {
+        facet = "dbPort";
+        provider.dbPort = derivation {
+          name = "tool";
+          system = "x86_64-linux";
+          builder = "/bin/sh";
+        };
+      } "${offersNone "dbPort"} it sets a bare package; write `dbPort.value = …`";
+      test-a-forced-bare-value-beside-a-set = refusal {
+        facet = "dbPort";
+        provider.dbPort.value = 5432;
+        more = [ { dbPort = mkForce 5432; } ];
+      } "${offersNone "dbPort"} it sets a bare int; write `dbPort.value = …`";
+      test-an-unknown-field-in-a-second-module =
+        refusal
+          {
+            facet = "dbPort";
+            provider.dbPort.value = 5432;
+            more = [ { dbPort.vale = 1; } ];
+          }
+          "${offersNone "dbPort"} it sets `vale`, and a slot holds only `value`, `provides` and `requires`; if the whole set is the value, write `dbPort.value = { … }`";
+      test-an-unknown-field-beside-a-weaker-bare-value =
+        refusal
+          {
+            facet = "dbPort";
+            provider.dbPort = {
+              value = 5432;
+              vale = 1;
+            };
+            more = [ { dbPort = mkDefault 5432; } ];
+          }
+          "${offersNone "dbPort"} it sets `vale`, and a slot holds only `value`, `provides` and `requires`; if the whole set is the value, write `dbPort.value = { … }`";
+      test-a-value-switched-off = refusal {
+        facet = "maybePort";
+        vocabulary = onRaw;
+        provider.maybePort.value = mkIf false 5432;
+      } "${judged "maybePort"} has no value to check: nothing is set: every definition is switched off";
+      test-a-missing-tag =
+        refusal
+          {
+            facet = "dbPort";
+            requires = [ "admin" ];
+            provider = {
+              dbPort.value = 5432;
+              dbcap.provides = [ "read" ];
+            };
+          }
+          "edge 'app/wiki#dbPort <- db/postgres' fails capability — provider missing required tag(s): admin (provides: read)";
+      test-a-requires-that-is-not-a-list = refusal {
+        facet = "dbPort";
+        requires = "admin";
+        provider.dbPort.value = 5432;
+      } "'app/wiki.dbPort.requires' is string, expected a list of tags";
+      test-a-misspelt-contract =
+        refusal
+          {
+            facet = "misspelt";
+            provider.misspelt.value = 5432;
+          }
+          "facet 'misspelt' carries a `refinedType`, but its contract is 'refine', so the type would never be read; declare `contract = \"refined\"`";
+      test-a-type-that-is-not-refined =
+        refusal
+          {
+            facet = "bare";
+            provider.bare.value = 5432;
+          }
+          "facet 'bare' declares a `refinedType` that is not a refined type; build it with `genSchema.refined <base> <refinements>`";
+      test-coerced-text-in-a-set = refusal {
+        facet = "textPorts";
+        provider.textPorts.value.ssh = "22";
+      } (mergeRefuses "textPorts" "attrsOf" "a set");
+      test-coerced-text-in-a-list = refusal {
+        facet = "textPortList";
+        provider.textPortList.value = [ "22" ];
+      } (mergeRefuses "textPortList" "listOf" "a list");
+      test-a-type-whose-merge-throws = refusal {
+        facet = "picky";
+        provider.picky.value = 22;
+      } (mergeRefuses "picky" "picky" "22");
+      test-the-direct-call-names-its-own-door = {
+        expr = genLink.checkRefined "e" types.int 5432;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly "gen-link.checkRefined: edge 'e' was given a type that is not a refined type; build it with `genSchema.refined <base> <refinements>`";
+        };
+      };
     };
 }

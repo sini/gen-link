@@ -760,11 +760,11 @@
         "gen-types": "gen-types_3"
       },
       "locked": {
-        "lastModified": 1797753152,
-        "narHash": "sha256-sBZrWcXhHX4GcGp+tJj+2FHVDxL+IQILMNwsZsxRyhQ=",
+        "lastModified": 1798129169,
+        "narHash": "sha256-4imDjNviD6GXM5CVbeQ3FvPLsFGuYpUlFcerR/B6MU4=",
         "owner": "sini",
         "repo": "gen-merge",
-        "rev": "d1e94ca04745fc5760af2116a0a25810f826bbdf",
+        "rev": "7ca5460db11a4340a7e54c7180e3e1886555d169",
         "type": "github"
       },
       "original": {
@@ -1144,11 +1144,11 @@
         "gen-prelude": "gen-prelude_21"
       },
       "locked": {
-        "lastModified": 1797758222,
-        "narHash": "sha256-vRLOlBWZ4fBzuvNvzAOH3w+76YvaI6/1v233vkCKbGE=",
+        "lastModified": 1798133237,
+        "narHash": "sha256-VLYh13SfINCo1o3rB42PXz+EnirGqmR2eclM8ua2SOE=",
         "owner": "sini",
         "repo": "gen-schema",
-        "rev": "fb34993c99255585da3cae48c6f856b1355a05b6",
+        "rev": "c244182a3d3bc3bd3160b9dc921ffe7d11bbc0ce",
         "type": "github"
       },
       "original": {

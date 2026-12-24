@@ -126,7 +126,7 @@ link {
 2. **Disjoint union.** `overlay` the origin-rewritten subgraphs (gen-scope). Given distinct origins, which `link` checks, the union is collision-free.
 3. **Mint, in staged passes.** Each `edges` entry contributes a RELATUM to its requirer — label the facet name, value the filler's identifier — and every merged node is emitted to gen-scope's `mintStrata` at a pass derived from the edges graph. A relatum resolves only against what strictly earlier passes settled, so an ill-founded filling (a node filling its own hole, or a cycle) cannot resolve and is refused by name. An unwired required facet is a separate, loud, named error — forced on **every** field of the result, so the refusal is a property of the call rather than of a consumer that happened to read the manifest.
 4. **Resolve cross-origin references.** Declare a gen-view `referenceResolution` (the forward `includes` arm, Néron et al. 2015 rule (X)) over the merged graph *as the scope*, injecting that same gen-scope as its query authority, with no boundary marks declared (`marks = _: [ ]`: the federation has no boundary vocabulary, and gen-view requires the field rather than defaulting it). Resolution is active-edge-driven and lazy — gen-link does not scan.
-5. **Type-check each active cross-origin edge.** Capability → gen-algebra `record` (`requires ⊆ provides`); refined → gen-schema `checkRefinements`. A type failure is a loud, named error at the edge.
+5. **Type-check each active cross-origin edge.** Capability → gen-algebra `record` (`requires ⊆ provides`); refined → the hole's tags as for capability, then the provider's `<facet>.value` through gen-schema `checkRefinements`. A type failure is a loud, named error at the edge.
 6. **Record the manifest.** Every cross-origin `includes` edge that does not depend on a condition, and every wired hole, is written to the manifest with both endpoints' ids — the `flake.lock` pattern (Dolstra 2006) applied to cross-origin edges. gen-link gives an include behind a guard no edge: `graph.edges` holds the certain includes only, and `resolved` is read from them, so it is not final for an aspect with a guard. The manifest has one row for every guard written in an aspect's `includes`, `{ kind = "guard"; from; fromKind; position; }`, with no `to`, `toKind` or `via`. The row says that a guard is there, not what it holds. These rows are partial evidence, and their form may change: they do not make the edges complete, and no query on the graph reads them. Read those rows before you order, count or lock the edges. gen-link does not open a guard, so the row is there whatever the guard holds, and one that names an aspect that does not exist, or a source that is not listed, links without an error. A hole declared inside a guard is not checked. An aspect that is itself a guard is not a node, and `link`'s result does not mention it or what it includes. If another aspect includes it by its value, that aspect gets a guard row, which does not name it.
 
 Steps 1–2 are the "disjoint-union + relabel" owned row; step 6 is the "resolution manifest" owned row; steps 3–5 delegate. gen-link mints nothing itself: what it owns of step 3 is the pass derivation and the emitter list. gen-link holds no graph between calls — the merged `graph` is a gen-scope value returned to the caller.
@@ -138,8 +138,8 @@ A **facet is the sole typed port of federation** — the only place a federated 
 **A facet keySemantics entry MUST carry a real `.option`.** Without it, gen-aspects builds no facet option and the key falls through the freeform fallback into a *nested aspect* — which breaks the port model and pollutes the graph with spurious origin-stamped vertices. With the option declared, `node.<F>` is a genuine option value carrying the per-node contract.
 
 ```nix
-# a facet option: a raw slot carrying { provides ? []; requires ? []; } (capability), read per-node.
-facetOpt = merge.mkOption { type = merge.types.raw; default = null; };
+# a facet option: a slot with the fields `value`, `provides` and `requires`, read per-node. Several modules can each set a field.
+facetOpt = merge.mkOption { default = null; type = with merge.types; nullOr (either (lazyAttrsOf raw) raw); };
 
 keySemantics = {
   nixos = { category = "class"; };                                    # payload — materialized, never typed
@@ -159,13 +159,30 @@ config.aspects = {
 
 **Capability** (default): `provides` / `requires` are role-tag lists. gen-link turns the provider's `provides` into a record and checks `requires ⊆ provides` via gen-algebra `record.has`, raising its **own named edge error** if a tag is missing (`record.assertSatisfies` is the secondary arbiter on success). Bracha & Cook (1990).
 
-**Refined value** (`contract = "refined"`): the keySemantics entry carries a `refinedType` — a real gen-schema refined type built with `genSchema.refined <base> <refinements>`, **not** a raw refinements list. gen-schema `checkRefinements` reads `type.__schema.refinements`, so a bare list carries no `__schema` and the check would silently no-op. Findler & Felleisen (2002); Rondon et al. (2008).
+**Refined value** (`contract = "refined"`): the keySemantics entry carries a `refinedType`, a gen-schema refined type built with `genSchema.refined <base> <refinements>`. The provider writes the value it offers at the same facet key, as `<facet>.value`; the requirer writes `requires` there, which may be empty. `link` refuses a `refinedType` that `genSchema.refined` did not build, and one whose `contract` is missing or misspelt. Findler & Felleisen (2002); Rondon et al. (2008).
 
 ```nix
-portFacet = { category = "facet"; contract = "refined";
-  refinedType = genSchema.refined genMerge.types.int [ { name = "positive"; check = v: v > 0; } ];
-  option = facetOpt; };
+keySemantics.portFacet = { category = "facet"; contract = "refined"; option = facetOpt;
+  refinedType = genSchema.refined genMerge.types.int [
+    { check = v: v > 0; message = "the port must be positive"; }
+  ]; };
+
+config.aspects.pg.portFacet   = { value = 5432; };     # the provider
+config.aspects.wiki.portFacet = { requires = [ ]; };   # the requirer; edges."app/wiki".portFacet = "db/pg"
 ```
+
+- **What is checked.** First the tags in the hole's `requires`, if it lists any, as under capability. Then the base type, on the whole value. Then the conditions, on the value an ordinary option of that type would hold: `mkForce`, `mkDefault` and `mkIf` removed, defaults filled, text coerced. Here `-1` and `"5432"` are refused.
+- **What is refused by name.** A provider that sets nothing at the facet, a bare value (`portFacet = 5432`; the refusal says to write `portFacet.value = …`), and a set without `value`. A slot holds only `value`, `provides` and `requires`, so any other field is refused too: it is a misspelling, or a record written without `value` around it. For a record that has a field called `value`, write `portFacet.value = { name = "MTU"; value = 1500; }`. An aspect that only includes a provider offers no value of its own. A value switched off by `mkIf false` is refused by the slot's own type, as an option without a definition.
+- **A value that waits for a context.** `portFacet.value = { host, ... }: …` cannot be judged when the sources are linked, so it is refused as undecided. Offer one plain value, or one provider per value.
+- **When.** Every edge in `edges` is checked when any field of `link`'s result is read. The check reads the value as deeply as the type and the conditions do, and no class content.
+- **What a condition may do.** It answers true or false, and anything else is a failure. All conditions run once the base type holds, so none can rely on an earlier one. A condition that throws is refused with its own message. One that aborts, for example by reading an attribute that is missing, stops the evaluation.
+- **A type that changes or refuses a value while merging it**, as `coercedTo` does, is judged by that merge, also inside a set or a list. When the merge itself refuses, the refusal names the type, and an ordinary option of the type shows the merge's own text.
+- **Known gap.** Two kinds of wrong value still link when no condition reads them, where an ordinary option refuses them: a value refused only by the `merge` of a type that states neither `check` nor `verify`, and a wrong element of a nixpkgs list type that is refined and sits inside a set.
+- **Do not put a secret in a facet value.** A refusal shows what it found.
+
+**The slot type merges.** With `facetOpt` as above, one module can set `portFacet.value` and another `portFacet.provides`, and `mkForce` or `mkDefault` works on a single field. The `either … raw` arm merges nothing: it lets a bare value through to `link`, which refuses it and says what to write. A plain `merge.types.raw` slot also works, with one limit: only one module can write the slot.
+
+A slot type of your own may declare only `value`, `provides` and `requires`. Another field with a default, such as `description`, is present on every provider, and `link` then refuses each of them.
 
 Facets **type** an already-established edge; they never **resolve** one (resolution is the scope-graph query). Conflating the two would put a global constraint solve on the eval path.
 
@@ -258,14 +275,14 @@ carries it. Without it a consumer holding a row could not name the kind to mint 
 
 ### Facets & Contracts
 
-| Function          | Signature                                          | Semantics                                                                                                                  |
-| ----------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `holesOf`         | `ks → node → [facet]`                              | The node's facet keys whose value carries `requires` (unfilled capability holes).                                          |
-| `providesOf`      | `ks → node → [tag]`                                | Union of `provides` tags across the node's facet keys.                                                                     |
-| `requiresOf`      | `node → facet → [tag]`                             | A capability hole's `requires` demand.                                                                                     |
-| `contractOf`      | `ks → facet → "capability" \| "refined"`           | The facet's contract flavor (default `"capability"`).                                                                      |
-| `checkCapability` | `edgeName → requires → provides → record \| throw` | `requires ⊆ provides` via gen-algebra `record.has`; own named error on a missing tag, `record.assertSatisfies` on success. |
-| `checkRefined`    | `edgeName → refinedType → value → value \| throw`  | gen-schema `checkRefinements` over a `__schema`-tagged refined type; own named error on a violation.                       |
+| Function          | Signature                                          | Semantics                                                                                                                                                                                               |
+| ----------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `holesOf`         | `ks → node → [facet]`                              | The node's facet keys whose value carries `requires` (unfilled holes, under either contract).                                                                                                           |
+| `providesOf`      | `ks → node → [tag]`                                | Union of `provides` tags across the node's facet keys.                                                                                                                                                  |
+| `requiresOf`      | `node → facet → [tag]`                             | The `requires` demand of a hole, under either contract.                                                                                                                                                 |
+| `contractOf`      | `ks → facet → "capability" \| "refined"`           | The facet's contract flavor (default `"capability"`).                                                                                                                                                   |
+| `checkCapability` | `edgeName → requires → provides → record \| throw` | `requires ⊆ provides` via gen-algebra `record.has`; own named error on a missing tag, `record.assertSatisfies` on success.                                                                              |
+| `checkRefined`    | `edgeName → refinedType → value → value \| throw`  | gen-schema `checkRefinements`: the base type first, then the conditions; own named error on a violation. A type that `genSchema.refined` did not build is refused, except `null`, which checks nothing. |
 
 ### Manifest
 
@@ -297,7 +314,7 @@ nix flake check ./ci                       # build + run the full suite; unguard
 and `nix flake check ./ci` are unguarded: they read a git-filtered copy of the tree, so an untracked
 cell is silently absent and the run stays green.
 
-**198 tests across 21 suites** (`nix-unit --flake ./ci#tests` ⇒ `198/198 successful`): `alias`, `authority`, `conductor-oracle`, `contract`, `demo`, `doors`, `entry`, `facets`, `gen-ci-examples`, `identifier`, `link`, `lock-shape`, `minting`, `normalize`, `origins`, `purity`, `ref`, `refined-canary`, `rewrite`, `smoke`, and `union`. `identity` was renamed `identifier`, and `wire` split into `authority`, `lock-shape` and `minting`. The `purity` suite asserts the `lib/**` surface never touches `nixpkgs.lib`, enforcing the Class B invariant. `gen-ci-examples` is gen-harness's examples guard (declared in `ci/tests/examples.nix`, `gen.ci.examples`): it holds that `examples/` directory names equal the declared names, and that every declared example forces under `deepSeq`.
+**321 tests across 32 suites** (`nix-unit --flake ./ci#tests` ⇒ `321/321 successful`): `alias`, `authority`, `conductor-oracle`, `contract`, `demo`, `doors`, `entry`, `facets`, `gen-ci-examples`, `identifier`, `link`, `lock-shape`, `minting`, `normalize`, `origins`, `purity`, `ref`, `refined-canary`, `refined-link-accepted`, `refined-link-direct`, `refined-link-entry`, `refined-link-forcing`, `refined-link-held-accepted`, `refined-link-held-refused`, `refined-link-known-wrong`, `refined-link-known-wrong-controls`, `refined-link-raw-arm`, `refined-link-refused`, `refined-link-two-modules`, `rewrite`, `smoke`, and `union`. `identity` was renamed `identifier`, and `wire` split into `authority`, `lock-shape` and `minting`. The `purity` suite asserts the `lib/**` surface never touches `nixpkgs.lib`, enforcing the Class B invariant. `gen-ci-examples` is gen-harness's examples guard (declared in `ci/tests/examples.nix`, `gen.ci.examples`): it holds that `examples/` directory names equal the declared names, and that every declared example forces under `deepSeq`.
 
 ## Theoretical Foundations
 
