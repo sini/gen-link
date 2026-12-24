@@ -27,7 +27,7 @@ A collection of aspects is a **labeled graph, not a tree of values** (Néron 201
 
 `link` federates a list of sources in six steps (§[The `link` Conductor](#the-link-conductor)). Two edge kinds, and only two — Backpack's import/signature duality (Kilpatrick 2014):
 
-- **`includes` are concrete** — the target node exists. Authored by-value (`includes = [ config.aspects.base ]`) or by-key (`aspects.keyRef "y/apps/pg"`); at the graph level the distinction disappears — both become edges between node ids, relabeled identically by the origin-rewrite.
+- **`includes` are concrete** — the target node exists. Authored by-value (`includes = [ config.aspects.base ]`) or by-key (`aspects.keyRef "y/apps/pg"`); at the graph level the distinction disappears — both become edges between node ids, relabeled identically by the origin-rewrite. To include an aspect from another source, use `keyRef "<origin>/<aspect>"`. Do not include it by its value: if your own source has an aspect with the same key, the edge goes to yours, without a message.
 - **holes are parametric** — a facet-require to a not-yet-present node, filled by `edges` at instantiation, and the only edge that folds into instantiation identity.
 
 **Distinct origins make the union disjoint, and `link` checks that they are distinct.** Two flakes that each define `apps/media/pg` become distinct nodes because origin is a datum in the one content-address formula (§[Public API](#public-api) — Identity). **Instantiation creates identity** applicatively (Leroy 1995): `y/foo` wired to `self/pg` is a different node from `y/foo` wired to `y/pg`.
