@@ -135,11 +135,17 @@ let
       # ── steps 1+2: normalize + origin-rewrite + disjoint union ──────────────────────────────────
       stamped = map (
         s:
-        rewrite.stamp {
-          inherit door;
+        let
           normalized = normalize.normalizeAt door s.registry;
           origin = s.origin or [ ];
+        in
+        rewrite.stamp {
+          inherit door normalized origin;
           alias = s.alias or { };
+        }
+        // {
+          inherit origin;
+          inherit (normalized) guards;
         }
       ) sources;
       merged = union.disjointUnion stamped; # { graph; idToNode } — both keyed by IDENTIFIER
@@ -485,6 +491,7 @@ let
         (map (manifestRow "includes" null) crossOriginEdges)
         ++ (map (e: manifestRow "hole" e.label e) minted.edges)
         ++ guardRows
+        ++ guardAspectRows
       );
       # One row per guard written in an aspect's `includes`, same-origin or not: gen-link does not open
       # the guard, so what it may include, and from which origin, is not known.
@@ -498,6 +505,24 @@ let
           }) (normalize.guardsAt en.node)
         ) merged.idToNode
       );
+      # One row per guard aspect and fragment carrier a source declares, by its declared path, so a
+      # second placement of it adds none. It is not a node: nothing mints it, checks a hole in it or
+      # fires it. `mixed` says that an unconditional fragment stands beside the guards, so content that
+      # no context decides is unchecked too; it is read off each fragment's `kind`, never its body.
+      guardAspectRows = builtins.concatMap (
+        s:
+        if s.guards == [ ] then
+          [ ]
+        else
+          prelude.mapAttrsToList (key: placed: {
+            kind = "guardAspect";
+            from = "${ref.renderOrigin s.origin}/${key}";
+            fromKind = aspectKind;
+            mixed = builtins.any (
+              g: g ? fragments && builtins.any (fragment: fragment.kind != "record") g.fragments
+            ) placed;
+          }) (builtins.groupBy ref.aspectKey s.guards)
+      ) stamped;
     in
     # ★★ THE COMPLETENESS GUARD IS A PROPERTY OF THE CALL, NOT OF A READING PATTERN. It used to be
     # forced under `.manifest` alone, which made it reachable only for the consumer that read a

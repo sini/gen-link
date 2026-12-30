@@ -55,6 +55,18 @@ let
     unrecognisedIncludeRefusal
     ;
 
+  guardAspects = import ./tests/_fixtures/guard-aspects.nix {
+    inherit
+      genLink
+      genMerge
+      aspects
+      mkAspectRegistry
+      ;
+  };
+  claims = guardAspects.left // {
+    aa = guardAspects.foreign.b;
+  };
+
   # A fixture is the call's data, `{ sources; edges ?; }`: the sources are the subject, the rest the options.
   manifestOf = f: (genLink.link (removeAttrs f [ "sources" ]) f.sources).manifest;
 
@@ -969,4 +981,21 @@ in
         };
       };
     };
+
+  config.flake.testsError.guard-aspects = {
+    test-two-claims-name-both-positions-at-normalize = {
+      expr = (genLink.normalize claims).edges;
+      expectedError = {
+        type = "ThrownError";
+        msg = exactly (guardAspects.clashRefusal "normalize" "b" "aa" "b");
+      };
+    };
+    test-two-claims-name-both-positions-at-link = {
+      expr = (genLink.link { } [ (guardAspects.asSource claims) ]).graph.edges;
+      expectedError = {
+        type = "ThrownError";
+        msg = exactly (guardAspects.clashRefusal "link" "b" "aa" "b");
+      };
+    };
+  };
 }

@@ -114,7 +114,12 @@ in
     originLabel
     renderOrigin
     ;
-  inherit (aspects) parsePath isGuardLeaf;
+  inherit (aspects)
+    parsePath
+    isGuardLeaf
+    aspectKey
+    aspectId
+    ;
   inherit
     selfName
     nodeIdentifier

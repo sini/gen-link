@@ -30,7 +30,9 @@
 #
 # ★ A GUARD ROW HAS ONE ENDPOINT: `{ kind = "guard"; from; fromKind; position; }`, the aspect and the
 # guard's place in its `includes`. What the guard may include is not known, so the row has no `to`,
-# `toKind` or `via`. `link` writes these rows; `entry` builds the two-endpoint rows only.
+# `toKind` or `via`. A WHOLE-GUARD ROW, `{ kind = "guardAspect"; from; fromKind; mixed; }`, is an
+# aspect that is itself a guard or a fragment carrier: it names no edge at all. `link` writes both;
+# `entry` builds the two-endpoint rows only.
 { prelude }:
 let
   # `entry { via ?; } { kind; from; fromKind; to; toKind; }`.
@@ -81,7 +83,8 @@ let
   # more total.
   #
   # A guard row has no target, so its key is its aspect; the guards of one aspect follow `includes`,
-  # by position as a number (as text, 10 would come before 2).
+  # by position as a number (as text, 10 would come before 2). Whole-guard rows stand after every
+  # other row, by `from`.
   order =
     let
       keyOf =
@@ -91,7 +94,11 @@ let
     entries:
     prelude.sort (
       a: b:
-      if a.kind == "guard" && b.kind == "guard" && a.from == b.from then
+      if a.kind == "guardAspect" then
+        b.kind == "guardAspect" && a.from < b.from
+      else if b.kind == "guardAspect" then
+        true
+      else if a.kind == "guard" && b.kind == "guard" && a.from == b.from then
         a.position < b.position
       else
         keyOf a < keyOf b
