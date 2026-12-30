@@ -73,8 +73,8 @@ let
   left = named [ ] "left";
   foreign = named [ "base" ] "foreign";
   unmarked = named [ ] "unmarked";
-  # A guard at the same path, in a source with no declared namespace.
-  guarded = prefixed [ ] { b = guard { nixos = { }; }; };
+  # A guard at the same path, in a source under the namespace `prefix`.
+  guardedUnder = prefix: prefixed prefix { b = guard { nixos = { }; }; };
 
   asSource = registry: {
     inherit registry;
@@ -100,7 +100,7 @@ in
     left
     foreign
     unmarked
-    guarded
+    guardedUnder
     asSource
     local
     guard

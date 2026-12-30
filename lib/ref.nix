@@ -118,7 +118,6 @@ in
     parsePath
     isGuardLeaf
     aspectKey
-    aspectId
     ;
   inherit
     selfName

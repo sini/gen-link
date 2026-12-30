@@ -15,8 +15,8 @@ let
   # An aspect NODE is a plain submodule value carrying the aspect signature. This distinguishes real
   # nodes from class content (deferredModule), facet VALUES (now declared options — decision 2 — never
   # nested aspects), and meta — none carry all four options. A GUARD ASPECT (a guard record, or a
-  # fragment carrier) is a named `__guard` record: enumerated so that `link` can report it, never a
-  # node, and never entered or fired. The `? key` / `isAttrs` / `__guard` probe forces each candidate
+  # fragment carrier) is a `__guard` record with a declared path, `meta.loc`, which the aspect type
+  # gives it: enumerated so that `link` can report it, never a node, and never entered or fired. The `? key` / `isAttrs` / `__guard` probe forces each candidate
   # child to WHNF (the attrset head) ONLY — a class deferredModule body is never forced, so "no content
   # re-evaluation" holds in the deep sense (bounded head-touch).
   isNode = v: builtins.isAttrs v && v ? key && v ? name && v ? includes && v ? id_hash;
@@ -27,7 +27,8 @@ let
     v:
     builtins.isAttrs v
     && (
-      v ? key && v ? name && v ? includes && v ? id_hash || v ? __guard && v.__guard == true && v ? name
+      v ? key && v ? name && v ? includes && v ? id_hash
+      || v ? __guard && v.__guard == true && v ? meta.loc
     );
   isGuardEntry = v: (v.__guard or false) == true;
 
@@ -49,15 +50,14 @@ let
 
   # Two DIFFERENT aspects under one name: their identities differ, and either of them served would
   # drop the other. A second placement of one aspect has one identity. Aspects whose identities agree
-  # are not told apart, and no body is compared. Reached only when a name is claimed twice.
-  identityOf = v: if isGuardEntry v then ref.aspectId [ ] v else v.id_hash;
-  nameOf = v: if isGuardEntry v then ref.aspectKey v else v.key;
+  # are not told apart, and no body is compared. A guard carries no identity a source declared, so it
+  # is told apart from nothing: it takes no part. Reached only when a name is claimed twice.
   differ =
     claims:
     let
-      first = identityOf (builtins.head claims);
+      first = (builtins.head claims).id_hash;
     in
-    builtins.any (v: identityOf v != first) claims;
+    builtins.any (v: v.id_hash != first) claims;
 
   # The registry positions the refusal names, walked only once there is one to write.
   placedAt =
@@ -86,9 +86,9 @@ let
         builtins.attrNames claimed
       );
       key = builtins.head clashing;
-      placed = builtins.filter (p: nameOf p.v == key) (placedAt [ ] registry);
+      placed = builtins.filter (p: !(isGuardEntry p.v) && p.v.key == key) (placedAt [ ] registry);
       first = builtins.head placed;
-      second = builtins.head (builtins.filter (p: identityOf p.v != identityOf first.v) placed);
+      second = builtins.head (builtins.filter (p: p.v.id_hash != first.v.id_hash) placed);
       show = p: builtins.concatStringsSep "." p.at;
     in
     if clashing == [ ] then
@@ -198,15 +198,12 @@ let
         }) plain
       );
       # Every field below reads the nodes through this, so none exposes a survivor of a clash. A name
-      # is claimed twice only if a node was lost to another or a guard aspect takes a node's name.
+      # is claimed twice only if a node was lost to another.
       nodes =
-        if
-          builtins.length (builtins.attrValues byName) == builtins.length plain
-          && !(builtins.any (g: byName ? ${ref.aspectKey g}) guards)
-        then
+        if builtins.length (builtins.attrValues byName) == builtins.length plain then
           plain
         else
-          builtins.seq (refuseClash door registry (builtins.groupBy nameOf entries)) plain;
+          builtins.seq (refuseClash door registry (builtins.groupBy (n: n.key) plain)) plain;
       nodesByKey = builtins.seq nodes byName;
       # Bound once per registry, so the resolver's index is built once and not per include. The
       # verdict is gen-aspects' own: the stamp and the key equal to the canonical entry's, the stamp

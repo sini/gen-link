@@ -25,7 +25,7 @@ let
     left
     foreign
     unmarked
-    guarded
+    guardedUnder
     asSource
     local
     guard
@@ -339,9 +339,96 @@ in
       last = [ ];
     };
   };
-  flake.tests.guard-aspects.test-a-guard-and-a-different-aspect-under-one-name-are-refused = {
-    expr = exposed (guarded // { aa = foreign.b; });
-    expected = [ ];
+  # A guard carries no identity of its own that a source declared, so it is told apart from no aspect:
+  # the plain one is served and the guard has its row, under the same namespace or another.
+  flake.tests.guard-aspects.test-a-guard-beside-an-aspect-of-its-name-serves-the-aspect-and-reports-the-guard = {
+    expr =
+      let
+        both =
+          plain: guardPrefix:
+          let
+            linked = genLink.link { } [ (asSource (plain // { aa = (guardedUnder guardPrefix).b; })) ];
+          in
+          {
+            served = map (n: n.node.description) (builtins.attrValues linked.nodes);
+            rows = wholeRows linked;
+          };
+      in
+      {
+        none = both left [ ];
+        same = both foreign [ "base" ];
+        plainOnly = both foreign [ ];
+        guardOnly = both left [ "base" ];
+      };
+    expected =
+      let
+        rows = [ (row false "left/b") ];
+      in
+      {
+        none = {
+          served = [ "left" ];
+          inherit rows;
+        };
+        same = {
+          served = [ "foreign" ];
+          inherit rows;
+        };
+        plainOnly = {
+          served = [ "foreign" ];
+          inherit rows;
+        };
+        guardOnly = {
+          served = [ "left" ];
+          inherit rows;
+        };
+      };
+  };
+
+  # ── a guard the aspect type did not declare has no path and no row ───────────────────────────
+  flake.tests.guard-aspects.test-a-guard-put-into-the-registry-by-hand-has-no-row = {
+    expr =
+      let
+        linked = genLink.link { } [
+          (asSource (
+            left
+            // {
+              named = guard { nixos = { }; } // {
+                name = "named";
+              };
+              bare = guard { nixos = { }; };
+            }
+          ))
+        ];
+      in
+      builtins.deepSeq linked.manifest {
+        rows = wholeRows linked;
+        nodes = builtins.attrNames linked.nodes;
+      };
+    expected = {
+      rows = [ ];
+      nodes = [ "left/b" ];
+    };
+  };
+
+  # ── the whole manifest reads nothing that no one asked for ───────────────────────────────────
+  # A plain definition beside a guard holds a nested aspect that throws. `mixed` is answered without
+  # reading it, for the carrier and for one carried by value to a second aspect.
+  flake.tests.guard-aspects.test-the-whole-manifest-reads-no-nested-aspect-of-a-carrier = {
+    expr =
+      let
+        linked = linkMe [
+          (_: { web.child = throw "nested read"; })
+          (c: {
+            web = guard { nixos = { }; };
+            copy = c.web;
+          })
+        ];
+      in
+      builtins.deepSeq linked.manifest (wholeRows linked);
+    expected = [
+      (row true "me/copy")
+      (row true "me/web")
+    ];
   };
   flake.tests.guard-aspects.test-control-one-claim-serves-every-projection = {
     expr = builtins.length (exposed left);

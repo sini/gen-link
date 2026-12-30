@@ -509,6 +509,8 @@ let
       # second placement of it adds none. It is not a node: nothing mints it, checks a hole in it or
       # fires it. `mixed` says that an unconditional fragment stands beside the guards, so content that
       # no context decides is unchecked too; it is read off each fragment's `kind`, never its body.
+      # gen-aspects marks `__judged` a carrier whose plain definition holds an undeclared key, which
+      # answers it without building the fragments: that would read the nested aspects under the key.
       guardAspectRows = builtins.concatMap (
         s:
         if s.guards == [ ] then
@@ -519,7 +521,7 @@ let
             from = "${ref.renderOrigin s.origin}/${key}";
             fromKind = aspectKind;
             mixed = builtins.any (
-              g: g ? fragments && builtins.any (fragment: fragment.kind != "record") g.fragments
+              g: g ? __judged || g ? fragments && builtins.any (fragment: fragment.kind != "record") g.fragments
             ) placed;
           }) (builtins.groupBy ref.aspectKey s.guards)
       ) stamped;
