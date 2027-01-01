@@ -147,6 +147,9 @@ let
       in
       if !builtins.isString stamp || !builtins.isList path then
         null
+      else if registered == [ ] && path != [ ] && builtins.elem "includes" (builtins.tail path) then
+        # Gen-aspects reserves the includes position below the root for inline content.
+        null
       else if registered == [ ] then
         throw "${door}: aspect '${from}' includes '${key}' by value, but no registered source claims its declared identity. Register its source or use `keyRef \"<origin>/<aspect>\"` to select a registered target."
       else if builtins.length registered == 1 then

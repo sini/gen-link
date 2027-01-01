@@ -59,6 +59,10 @@ let
     inherit genLink genMerge aspects;
   };
 
+  inlineOrigin = import ./tests/_fixtures/inline-origin.nix {
+    inherit genLink genMerge aspects;
+  };
+
   guardAspects = import ./tests/_fixtures/guard-aspects.nix {
     inherit
       genLink
@@ -153,6 +157,19 @@ in
     test-ambiguous = {
       expr = includeOrigin.target includeOrigin.ambiguous;
       expectedError.msg = exactly ''gen-link.link: aspect 'left/user' includes 'b' by value, but sources 'base', 'other' claim its declared identity. Use `keyRef "<origin>/<aspect>"` to select a registered target.'';
+    };
+  };
+
+  config.flake.testsError.inline-origin = {
+    test-brackets-remain-a-declared-key = {
+      expr = (builtins.head inlineOrigin.inlineEdges.unregistered).to;
+      expectedError.msg = exactly ''gen-link.link: aspect 'corpus/body' includes '[x]' by value, but no registered source claims its declared identity. Register its source or use `keyRef "<origin>/<aspect>"` to select a registered target.'';
+    };
+    test-inline-target-preserves-existing-refusal = {
+      expr = (builtins.head inlineOrigin.inlineEdges.record).to;
+      expectedError.msg =
+        "^"
+        + lib.escapeRegex "gen-link.rewrite: an includes entry in origin 'corpus' names 'body/includes/";
     };
   };
 

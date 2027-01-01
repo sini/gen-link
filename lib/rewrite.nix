@@ -95,7 +95,39 @@ let
         inherit origin nodesByKey;
         inherit (normalized) refByToken;
       };
-      graph = scope.graph.gmap relabel (toGraph nodesByKey edges);
+      graph =
+        if !(normalized ? linkEdges) then
+          scope.graph.gmap relabel (toGraph nodesByKey edges)
+        else
+          let
+            # Relabel the two positions separately so only a target read resolves that include.
+            edgeShape = scope.graph.edge {
+              from = "from";
+              to = "to";
+            };
+            linkedEdge =
+              e:
+              let
+                from = aliasKey e.from;
+                to = if normalize.hasRefPrefix e.to then e.to else aliasKey e.to;
+              in
+              if builtins.isString from && builtins.isString to then
+                scope.graph.gmap (
+                  position:
+                  if position == "from" then
+                    relabel from
+                  else
+                    let
+                      target = e.resolve or null;
+                    in
+                    if target == null then relabel to else ref.refIdentifier target
+                ) edgeShape
+              else
+                scope.graph.edges [ { inherit from to; } ];
+          in
+          scope.graph.overlay (scope.graph.gmap relabel (scope.graph.nodes (builtins.attrNames nodesByKey))) (
+            scope.graph.overlays (map linkedEdge normalized.linkEdges)
+          );
       idToNode = prelude.listToAttrs (
         prelude.mapAttrsToList (_k: n: {
           name = ref.nodeIdentifier origin n;

@@ -141,14 +141,12 @@ let
           }
         ]
       else if builtins.isAttrs inc && inc ? key then
-        let
-          r = if resolveValue == null then null else resolveValue node inc;
-        in
         [
           {
             from = node.key;
-            to = if r == null then inc.key else refToken r;
-            parsedRef = r;
+            to = inc.key;
+            parsedRef = null;
+            resolve = if resolveValue == null then null else resolveValue node inc;
           }
         ]
       else if builtins.isString inc then
@@ -237,7 +235,8 @@ let
         refByToken
         guards
         ;
-    };
+    }
+    // (if resolveValue == null then { } else { linkEdges = allEdges; });
   # The published graph is nodes and edges. The guard aspects are `link`'s to report.
   normalize = registry: removeAttrs (normalizeAt "gen-link.normalize" null registry) [ "guards" ];
 in
