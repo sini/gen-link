@@ -1,9 +1,7 @@
 # Normalize a source aspect registry into a source-relative, ORIGIN-FREE graph (design §statement 2):
 # nodes keyed by their `.key`, `includes` extracted UNIFORMLY as id-edges. A registry is a labeled
-# graph, not a tree of values (Neron 2015): nodes + `includes` edges. The two `includes` forms are
-# authoring ergonomics only — by-value (target read from the value's `.key`) and by-key (keyRef, a
-# dangling `@ref:` edge the union resolves) — and at the graph level the distinction DISAPPEARS. No
-# content re-evaluation happens here. (`aspects` is NOT a dependency — parsing and the guard test ride `ref`.)
+# graph of nodes and includes edges (Neron 2015). Link resolves a registered foreign by-value target
+# to the same `@ref:` edge as an explicit keyRef. Parsing and guard recognition use `ref`.
 {
   prelude,
   ref,
@@ -123,31 +121,34 @@ let
       )
     );
 
-  # Extract one node's includes-edges. by-value: the target's `.key`. by-key (keyRef): an `@ref:` token
-  # carrying the parsed ref. A guard adds no edge (`guardsAt` finds it); any other shape is
-  # refused by name.
+  refToken = r: refPrefix + ref.refIdentifier r;
+
+  # Link can resolve a declared by-value target to the same reference form as a keyRef.
+  # Standalone normalization has only the source-relative key.
   edgesOf =
-    door: resolveKey: node:
+    door: resolveKey: resolveValue: node:
     prelude.concatMap (
       inc:
       if builtins.isAttrs inc && (inc.__keyRef or false) then
         let
           r = ref.parseRefAt door inc;
-          token = refPrefix + ref.renderOrigin r.origin + "/" + r.key;
         in
         [
           {
             from = node.key;
-            to = token;
+            to = refToken r;
             parsedRef = r;
           }
         ]
       else if builtins.isAttrs inc && inc ? key then
+        let
+          r = if resolveValue == null then null else resolveValue node inc;
+        in
         [
           {
             from = node.key;
-            to = inc.key;
-            parsedRef = null;
+            to = if r == null then inc.key else refToken r;
+            parsedRef = r;
           }
         ]
       else if builtins.isString inc then
@@ -179,7 +180,7 @@ let
   # `door` is the published door the caller invoked — this library's `normalize`, or `link`, which
   # normalizes every source — so a refusal names it first (R6).
   normalizeAt =
-    door: registry:
+    door: resolveValue: registry:
     let
       entries = allEntries registry;
       # No aspect carries the tag unless it is a guard aspect or has a nested aspect of that name, and
@@ -220,7 +221,7 @@ let
             isCanonical = v: k: (v.id_hash or null) == nodesByKey.${k}.id_hash && (v.key or null) == k;
           }
           door;
-      allEdges = prelude.concatMap (edgesOf door resolveKey) nodes;
+      allEdges = prelude.concatMap (edgesOf door resolveKey resolveValue) nodes;
       refByToken = prelude.listToAttrs (
         map (e: {
           name = e.to;
@@ -238,7 +239,7 @@ let
         ;
     };
   # The published graph is nodes and edges. The guard aspects are `link`'s to report.
-  normalize = registry: removeAttrs (normalizeAt "gen-link.normalize" registry) [ "guards" ];
+  normalize = registry: removeAttrs (normalizeAt "gen-link.normalize" null registry) [ "guards" ];
 in
 {
   inherit

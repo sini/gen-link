@@ -55,6 +55,10 @@ let
     unrecognisedIncludeRefusal
     ;
 
+  includeOrigin = import ./tests/_fixtures/include-origin.nix {
+    inherit genLink genMerge aspects;
+  };
+
   guardAspects = import ./tests/_fixtures/guard-aspects.nix {
     inherit
       genLink
@@ -141,6 +145,17 @@ let
   };
 in
 {
+  config.flake.testsError.include-origin = {
+    test-unregistered = {
+      expr = includeOrigin.target includeOrigin.missing;
+      expectedError.msg = exactly ''gen-link.link: aspect 'left/user' includes 'b' by value, but no registered source claims its declared identity. Register its source or use `keyRef "<origin>/<aspect>"` to select a registered target.'';
+    };
+    test-ambiguous = {
+      expr = includeOrigin.target includeOrigin.ambiguous;
+      expectedError.msg = exactly ''gen-link.link: aspect 'left/user' includes 'b' by value, but sources 'base', 'other' claim its declared identity. Use `keyRef "<origin>/<aspect>"` to select a registered target.'';
+    };
+  };
+
   # An unknown root argument is refused by name before `forced` resolves anything, so the throwing
   # `src` is never reached.
   config.flake.testsError.root-entry.test-an-unknown-root-argument-is-refused-by-name-before-any-dependency =

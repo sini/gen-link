@@ -129,6 +129,12 @@ let
     in
     builtins.seq checked {
       inherit graph idToNode;
+      referenceOf =
+        key:
+        ref.parseRefAt door {
+          inherit origin;
+          path = nodesByKey.${aliasKey key}.meta.loc;
+        };
     };
 
   # `originStamp { alias ?; } origin normalized`. The one option,
@@ -145,7 +151,9 @@ let
       }
       (
         o: origin: normalized:
-        builtins.seq (ref.checkOrigin "originStamp" origin) (stamp (o // { inherit normalized origin; }))
+        builtins.seq (ref.checkOrigin "originStamp" origin) (
+          removeAttrs (stamp (o // { inherit normalized origin; })) [ "referenceOf" ]
+        )
       );
 in
 {

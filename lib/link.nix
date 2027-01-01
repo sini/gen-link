@@ -129,26 +129,76 @@ let
     else
       null;
 
+  resolveInclude =
+    claimsByKey: local: node: include:
+    if
+      (include.id_hash or null) == (local.nodesByKey.${include.key}.id_hash or null)
+      && (include.meta.loc or null) == (local.nodesByKey.${include.key}.meta.loc or null)
+    then
+      null
+    else
+      let
+        key = include.key;
+        path = include.meta.loc or null;
+        stamp = include.id_hash or null;
+        registered = builtins.filter (claim: claim.path == path) (claimsByKey.${key}.${stamp} or [ ]);
+        from = ref.nodeIdentifier local.origin node;
+        labels = builtins.sort builtins.lessThan (map (claim: ref.renderOrigin claim.origin) registered);
+      in
+      if !builtins.isString stamp || !builtins.isList path then
+        null
+      else if registered == [ ] then
+        throw "${door}: aspect '${from}' includes '${key}' by value, but no registered source claims its declared identity. Register its source or use `keyRef \"<origin>/<aspect>\"` to select a registered target."
+      else if builtins.length registered == 1 then
+        (builtins.head registered).reference
+      else
+        throw "${door}: aspect '${from}' includes '${key}' by value, but sources '${builtins.concatStringsSep "', '" labels}' claim its declared identity. Use `keyRef \"<origin>/<aspect>\"` to select a registered target.";
+
   linkOf =
     sources: edges:
     let
       # ── steps 1+2: normalize + origin-rewrite + disjoint union ──────────────────────────────────
-      stamped = map (
+      stampedSources = map (
         s:
         let
-          normalized = normalize.normalizeAt door s.registry;
+          source = {
+            inherit (normalized) nodesByKey guards;
+            inherit origin;
+            inherit (rewritten) graph idToNode referenceOf;
+          };
+          # Only the pre-alias node claims participate in matching. Reading them never reads includes.
+          normalized = normalize.normalizeAt door (resolveInclude claimsByKey source) s.registry;
           origin = s.origin or [ ];
+          rewritten = rewrite.stamp {
+            inherit door normalized origin;
+            alias = s.alias or { };
+          };
         in
-        rewrite.stamp {
-          inherit door normalized origin;
-          alias = s.alias or { };
-        }
-        // {
-          inherit origin;
-          inherit (normalized) guards;
-        }
+        source
       ) sources;
-      merged = union.disjointUnion stamped; # { graph; idToNode } — both keyed by IDENTIFIER
+
+      # zipAttrsWith leaves each key's stamp groups lazy. Local matches never demand this index.
+      claimsByKey =
+        builtins.zipAttrsWith
+          (
+            _: claims:
+            builtins.groupBy (claim: claim.stamp) (
+              builtins.filter (claim: builtins.isString claim.stamp) claims
+            )
+          )
+          (
+            map (
+              source:
+              builtins.mapAttrs (key: claim: {
+                inherit (source) origin;
+                stamp = claim.id_hash;
+                path = claim.meta.loc or null;
+                reference = source.referenceOf key;
+              }) source.nodesByKey
+            ) stampedSources
+          );
+
+      merged = union.disjointUnion stampedSources; # { graph; idToNode } — both keyed by IDENTIFIER
 
       # per-source keySemantics keyed by origin label (for facet reads at the edges type-check, and
       # handed to the minting entry as its kind stratum).
@@ -524,7 +574,7 @@ let
               g: g ? __judged || g ? fragments && builtins.any (fragment: fragment.kind != "record") g.fragments
             ) placed;
           }) (builtins.groupBy ref.aspectKey s.guards)
-      ) stamped;
+      ) stampedSources;
     in
     # ★★ THE COMPLETENESS GUARD IS A PROPERTY OF THE CALL, NOT OF A READING PATTERN. It used to be
     # forced under `.manifest` alone, which made it reachable only for the consumer that read a
