@@ -170,7 +170,7 @@ let
             inherit (rewritten) graph idToNode referenceOf;
           };
           # Only the pre-alias node claims participate in matching. Reading them never reads includes.
-          normalized = normalize.normalizeAt door (resolveInclude claimsByKey source) s.registry;
+          normalized = normalize.normalizeAt door origin (resolveInclude claimsByKey source) s.registry;
           origin = s.origin or [ ];
           rewritten = rewrite.stamp {
             inherit door normalized origin;

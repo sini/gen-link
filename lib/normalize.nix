@@ -43,8 +43,42 @@ let
         builtins.filter isEntry (builtins.attrValues (builtins.removeAttrs node [ "includes" ]))
       );
 
+  # An UNFINISHED aspect is a registry entry with an aspect's `name` and `includes` and no identity:
+  # something other than gen-aspects finished it. It can be no node, and dropping it loses the aspect
+  # without a word, so it is refused. Only attribute names are read. The lookup of its key runs once,
+  # for the refusal alone.
+  refuseUnfinished =
+    door: origin: registry:
+    let
+      key = builtins.head (
+        builtins.filter (
+          n:
+          let
+            v = registry.${n};
+          in
+          !(isEntry v) && builtins.isAttrs v && v ? name && v ? includes && !(v ? id_hash)
+        ) (builtins.attrNames registry)
+      );
+      source = if origin == null then "" else " of the source at origin '${ref.renderOrigin origin}'";
+    in
+    throw "${door}: aspect '${key}'${source} has `name` and `includes` and no `id_hash`: gen-aspects did not finish it, and it would be dropped. Build it with gen-aspects (`mkNamespace` or `mkAspectModule`) from the modules that define it, and link that registry; a namespace's `from` refuses the finished set. If '${key}' is not an aspect, leave it out: `removeAttrs registry [ \"${key}\" ]`.";
+
+  # Only the registry's own entries are tested, and no nested child. The
+  # test is `isEntry`'s, written in one body with it, so that a recognised entry pays nothing for the
+  # refusal.
   allEntries =
-    registry: prelude.concatMap enumerate (builtins.filter isEntry (builtins.attrValues registry));
+    door: origin: registry:
+    prelude.concatMap enumerate (
+      builtins.filter (
+        v:
+        builtins.isAttrs v
+        && (
+          v ? key && v ? name && v ? includes && v ? id_hash
+          || v ? __guard && v.__guard == true && v ? meta.loc
+          || v ? name && v ? includes && !(v ? id_hash) && refuseUnfinished door origin registry
+        )
+      ) (builtins.attrValues registry)
+    );
 
   # Two DIFFERENT aspects under one name: their identities differ, and either of them served would
   # drop the other. A second placement of one aspect has one identity. Aspects whose identities agree
@@ -178,9 +212,9 @@ let
   # `door` is the published door the caller invoked — this library's `normalize`, or `link`, which
   # normalizes every source — so a refusal names it first (R6).
   normalizeAt =
-    door: resolveValue: registry:
+    door: origin: resolveValue: registry:
     let
-      entries = allEntries registry;
+      entries = allEntries door origin registry;
       # No aspect carries the tag unless it is a guard aspect or has a nested aspect of that name, and
       # `catAttrs` over none allocates nothing.
       plain =
@@ -238,7 +272,8 @@ let
     }
     // (if resolveValue == null then { } else { linkEdges = allEdges; });
   # The published graph is nodes and edges. The guard aspects are `link`'s to report.
-  normalize = registry: removeAttrs (normalizeAt "gen-link.normalize" null registry) [ "guards" ];
+  normalize =
+    registry: removeAttrs (normalizeAt "gen-link.normalize" null null registry) [ "guards" ];
 in
 {
   inherit

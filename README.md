@@ -135,7 +135,20 @@ Steps 1–2 are the "disjoint-union + relabel" owned row; step 6 is the "resolut
 
 A registry can be built from several sources' aspects, for example with `//`, and two different aspects can then carry one name, such as `b`. `normalize` and `link` refuse such a registry by name, with both registry positions, before either aspect is served. Give each its own name, or link them as separate sources, each with its own `origin`.
 
-Two aspects are told apart by their identity, never by their content. An aspect built under a declared namespace (`providerPrefix`) has a different identity from a local one of the same name. Two sources that declare none mint one identity for one name, so nothing can tell them apart and one of them is served: build a source you mean to link with its own namespace, or link it as a source of its own. A second placement of one aspect (`registry // { alias = registry.role; }`) is not a second aspect: it adds no node, and its `includes` edges are listed once per placement.
+Two aspects are told apart by their identity, never by their content. An aspect built under a declared namespace (`providerPrefix`) has a different identity from a local one of the same name. Two sources that declare none mint one identity for one name, so nothing can tell them apart and one of them is served: build a source you mean to link with its own namespace (`providerPrefix`), or name the aspect you mean with `keyRef "<origin>/<aspect>"`. Linking it as a source of its own does not help an include by value: where neither has a `providerPrefix`, the edge stays with the including source's aspect of that name. A second placement of one aspect (`registry // { alias = registry.role; }`) is not a second aspect: it adds no node, and its `includes` edges are listed once per placement.
+
+### An aspect gen-aspects did not finish
+
+A registry entry that is a set with `name` and `includes` and no `id_hash` was finished as an aspect by something other than gen-aspects, such as another aspect type's published namespace. It has no identity, so it can be no node. `link` and `normalize` refuse it by name and do not drop it; one refusal names the first such entry of a source. Only attribute names are read.
+
+Build those aspects with gen-aspects, with `mkNamespace` or `mkAspectModule`, from the modules that define them, and link that registry. Handing the finished set to the constructor does not finish it: a namespace's `from` refuses it.
+
+A registry carries no mark of which names are aspects, so a namespace field of that shape is refused too. Give `link` the registry without it: `removeAttrs registry [ "<field>" ]`.
+
+Two mistakes look like lawful values and are not refused; `link` makes no node for them:
+
+- raw definitions, such as `{ gear.nixos = { }; }`. Finish them with the constructor first.
+- a registry handed one level too high, such as `{ aspects = registry; }`. Register the registry, not its parent.
 
 ## Declaring Facet Ports
 
