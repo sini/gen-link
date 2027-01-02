@@ -1,8 +1,8 @@
 # Resolution manifest (design Resolved decision 1 + §Architecture): a PURE returned value recording
-# every cross-origin edge federation bound — each endpoint under its IDENTIFIER and its node KIND,
-# plus the edges that produced it (the flake.lock pattern, Dolstra 2006), and every guard written in an
-# aspect's `includes`, whose edges are not decided. Diffable; gen-link writes
-# NOTHING to disk (a consumer may serialize a gen-link.lock, out of scope here).
+# a diffable bound-edge and guard manifest — every cross-origin edge federation bound (each endpoint
+# under its IDENTIFIER and its node KIND, not a flake.lock-style content pin) and every guard written
+# in an aspect's `includes`, whose edges are not decided. gen-link writes NOTHING to disk (a consumer
+# may serialize the manifest, out of scope here).
 #
 # ── WHAT A ROW CARRIES, AND WHY IT CARRIES EXACTLY THIS ──
 # ADR-0016 ruling 5 rules the derived content-address INTERNAL ADDRESSING ONLY, so **no identity ever
