@@ -131,4 +131,45 @@ in
         value = accepted;
       };
   };
+
+  # Short-circuit refusal scan: an unrecognised entry at position 4 before an uncatchable abort at
+  # position 5 stays a catchable refusal (position 5 is never forced), while all four leading
+  # recognised shapes — including a guard with throwing condition and body — remain accepted without
+  # forcing the guard.
+  flake.tests.normalize.test-first-unrecognised-stops-before-later-poison =
+    let
+      registry = fixtures.handRegistry null;
+      unopenedGuard = aspects.guard (throw "guard condition must stay unread") (
+        throw "guard body must stay unread"
+      );
+      leadingGood = [
+        (aspects.keyRef "y/apps/media/pg")
+        "user"
+        registry.user
+        unopenedGuard
+      ];
+      withLaterAbort = {
+        user = registry.user // {
+          includes = leadingGood ++ [
+            42
+            (abort "later include must stay unread")
+          ];
+        };
+      };
+      goodOnly = {
+        user = registry.user // {
+          includes = leadingGood;
+        };
+      };
+    in
+    {
+      expr = {
+        refusedCatchably = edgesRead withLaterAbort;
+        goodLeadingAccepted = edgesRead goodOnly;
+      };
+      expected = {
+        refusedCatchably = false;
+        goodLeadingAccepted = true;
+      };
+    };
 }

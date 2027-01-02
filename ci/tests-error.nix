@@ -384,6 +384,46 @@ in
             ];
           };
         } "of type int at position 4" "";
+      # After every recognised shape (including a guard whose condition and body throw) and before a
+      # later throwing entry: the scan stops at position 4 without forcing position 5 or the guard.
+      test-the-first-refused-entry-stops-before-a-later-throwing-entry =
+        let
+          registry = fixtures.handRegistry null;
+          unopenedGuard = aspects.guard (throw "guard condition must stay unread") (
+            throw "guard body must stay unread"
+          );
+        in
+        refused "gen-link.link" {
+          user = registry.user // {
+            includes = [
+              (aspects.keyRef "y/apps/media/pg")
+              "user"
+              registry.user
+              unopenedGuard
+              42
+              (throw "later include must stay unread")
+            ];
+          };
+        } "of type int at position 4" "";
+      test-the-first-refused-entry-through-normalize-stops-before-a-later-throwing-entry =
+        let
+          registry = fixtures.handRegistry null;
+          unopenedGuard = aspects.guard (throw "guard condition must stay unread") (
+            throw "guard body must stay unread"
+          );
+        in
+        refused "gen-link.normalize" {
+          user = registry.user // {
+            includes = [
+              (aspects.keyRef "y/apps/media/pg")
+              "user"
+              registry.user
+              unopenedGuard
+              42
+              (throw "later include must stay unread")
+            ];
+          };
+        } "of type int at position 4" "";
     };
 
   # The doors' refusals, message pinned on the real path, and the

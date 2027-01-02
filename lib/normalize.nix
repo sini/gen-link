@@ -139,7 +139,8 @@ let
     );
 
   # The position a refusal names. `edgesOf` reads the entries in order, so the one it refuses is the
-  # first that is none of the four shapes; it is looked for only once there is a refusal to write.
+  # first that is none of the four shapes; it is looked for only once there is a refusal to write,
+  # and stops at the first unrecognised entry without forcing later entries in `includes`.
   firstUnrecognised =
     node:
     let
@@ -149,10 +150,8 @@ let
         || isGuard inc
         || builtins.isAttrs inc && ((inc.__keyRef or false) || inc ? key);
     in
-    builtins.head (
-      builtins.filter (i: !(recognised (builtins.elemAt node.includes i))) (
-        builtins.genList (i: i) (builtins.length node.includes)
-      )
+    prelude.findFirst (i: !(recognised (builtins.elemAt node.includes i))) null (
+      builtins.genList (i: i) (builtins.length node.includes)
     );
 
   refToken = r: refPrefix + ref.refIdentifier r;
