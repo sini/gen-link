@@ -32,15 +32,17 @@ let
       option = facetOpt;
     };
   };
-  mkSrc = origin: aspectDefs: {
+  # One source from several modules, each defining aspects.
+  mkSrcs = origin: defs: {
     registry =
       (mkAspectRegistry {
         keySemantics = ks;
-        modules = [ { config.aspects = aspectDefs; } ];
+        modules = map (aspectDefs: { config.aspects = aspectDefs; }) defs;
       }).config.aspects;
     keySemantics = ks;
     inherit origin;
   };
+  mkSrc = origin: aspectDefs: mkSrcs origin [ aspectDefs ];
   guard = aspects.guard (aspects.pred.has "host");
   refused = expr: !(builtins.tryEval (builtins.deepSeq expr expr)).success;
 
@@ -930,6 +932,96 @@ in
         unsettledStringRefRefused = true;
         unsettledFnRefused = true;
         unsettledThrowRefused = true;
+      };
+    };
+
+    # The plain definition of a mixed aspect includes a local aspect by its bare name and a registered
+    # one by its value: each is an identifier the walk can step to, as it is with no guard beside it.
+    test-mixed-aspect-plain-includes-by-name-and-by-value-serve = {
+      expr =
+        let
+          readApp =
+            extra: include:
+            let
+              linked = genLink.link { } [
+                coreSrc
+                (mkSrcs [ ] (
+                  [
+                    {
+                      near.dbcap.provides = [ "near" ];
+                      app.includes = [ include ];
+                    }
+                  ]
+                  ++ extra
+                ))
+              ];
+            in
+            {
+              exact = linked.resolved."self/app";
+              candidates = map (c: c.node) linked.partial.known.candidates."self/app";
+            };
+          guarded = readApp [ { app = guard { nixos = { }; }; } ];
+          plain = readApp [ ];
+        in
+        {
+          byName = guarded "near";
+          byNamePlain = plain "near";
+          byValue = guarded coreSrc.registry.db;
+          byValuePlain = plain coreSrc.registry.db;
+        };
+      expected = {
+        byName = {
+          exact = [ "near" ];
+          candidates = [ "self/near" ];
+        };
+        byNamePlain = {
+          exact = [ "near" ];
+          candidates = [ "self/near" ];
+        };
+        byValue = {
+          exact = [ "read" ];
+          candidates = [ "core/db" ];
+        };
+        byValuePlain = {
+          exact = [ "read" ];
+          candidates = [ "core/db" ];
+        };
+      };
+    };
+
+    # A guard written in the plain `includes` of a mixed aspect is judged as one in a node's is.
+    test-mixed-aspect-plain-includes-holding-a-guard-is-judged-by-its-body = {
+      expr =
+        let
+          linkedWith =
+            body:
+            genLink.link { } [
+              coreSrc
+              (mkSrcs
+                [ ]
+                [
+                  {
+                    app.includes = [
+                      (aspects.keyRef "core/fallback")
+                      (guard body)
+                    ];
+                  }
+                  { app = guard { nixos = { }; }; }
+                ]
+              )
+            ];
+          classOnly = linkedWith { nixos = { }; };
+          writesCap = linkedWith { dbcap.provides = [ "late" ]; };
+        in
+        {
+          classOnly = classOnly.resolved."self/app";
+          writesCapRefused = refused writesCap.resolved."self/app";
+          writesCapCandidates = map (c: c.node) writesCap.partial.known.candidates."self/app";
+        };
+      expected = {
+        classOnly = [ "fallback" ];
+        writesCapRefused = true;
+        writesCapCandidates = [ "core/fallback" ];
       };
     };
   };

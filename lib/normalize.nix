@@ -290,6 +290,7 @@ in
     normalize
     normalizeAt
     isNode
+    isGuard
     guardsAt
     hasRefPrefix
     refPrefix

@@ -646,13 +646,13 @@ let
                     if localMatch && source.nodesByKey ? ${inc.key} then
                       {
                         ok = true;
-                        targets = [ (source.referenceOf inc.key) ];
+                        targets = [ (identifierOf (source.referenceOf inc.key)) ];
                         unsettled = false;
                       }
                     else if foreignRef != null then
                       {
                         ok = true;
-                        targets = [ foreignRef ];
+                        targets = [ (identifierOf foreignRef) ];
                         unsettled = false;
                       }
                     else
@@ -663,7 +663,7 @@ let
                       targets = [
                         (
                           if source.nodesByKey ? ${inc} then
-                            source.referenceOf inc
+                            identifierOf (source.referenceOf inc)
                           else
                             "${ref.renderOrigin source.origin}/${inc}"
                         )
