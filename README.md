@@ -234,9 +234,11 @@ link { edges."ns/app".dbreq = "ns/base"; } [
 
 The flake's `.lib` exposes:
 
-### `link { edges ? {} } sources → { graph; manifest; nodes; bound; resolved }`
+### `link { edges ? {} } sources → { graph; manifest; nodes; bound; resolved; partial }`
 
 The federation conductor (above). The options come first, one closed set, and the sources, the subject, last, so an unknown option is refused by name when `link opts` is formed. `sources` entries are `{ registry; keySemantics; origin ? []; alias ? {}; }` — `keySemantics` carries no default, and a source that omits it is refused by name; `alias` maps an aspect's key in that source to its new path (`null` means no renames), and one that would give two aspects the same name, or that names a key the source does not define, is refused by name, as is, even with no `alias`, a registry that holds one aspect under two keys; two sources at one origin are refused by name, `[ ]` and an omitted `origin` being one origin, the importer's, and so is an origin spelt `[ "self" ]`; `edges` is `{ "<requirerRef>" = { <facet> = "<fillerRef>"; }; }`, whose keys for a node must be exactly that node's declared holes. A `fillerRef` is an IDENTIFIER only — an origin-qualified path-string or structured `{ origin; path }` — never a declaration (a provider's stamped aspect value); handing it one is refused by name as `gen-link.link`.
+
+**Guarded `includes` and `.partial`.** `resolved` includes every aspect with definite `includes` or a `guard` entry in `includes`. When an aspect has no `guard` in `includes` — or its own local `provides` strictly shadows imports (`localShadowsImport = true`) — `resolved.<id>` serves unchanged. When an aspect carries an undecided `guard` in `includes` and is not locally shadowed, `resolved.<id>` refuses catchably by name, listing the aspect's `guard` row(s) and pointing to `partial = { known; because; }`. `partial.because` holds the ordered `guard` and `guardAspect` manifest rows (`[ ]` when none exist) without forcing any guard condition or body; `partial.known` holds `{ graph; candidates; resolved; }`, where `known.graph` is the certain unconditional include graph, `known.candidates.<id>` lists every independently established provider candidate (`[ { node; value; } ]`) pre-uniqueness/pre-shadowing, and `known.resolved.<id>` serves settled entries while refusing unsettled guarded entries by name pointing to `known.candidates.<id>`.
 
 ### Identifier and identity
 

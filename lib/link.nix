@@ -165,7 +165,7 @@ let
         s:
         let
           source = {
-            inherit (normalized) nodesByKey guards;
+            inherit (normalized) nodesByKey guards hasInlineGuards;
             inherit origin;
             inherit (rewritten) graph idToNode referenceOf;
           };
@@ -499,14 +499,63 @@ let
               }).compute;
           }
           scopeRoots;
-      # per-requirer resolution result (keyed by the requirer's identifier) — surfaced in the return
-      # so it is observable/assertable (decision 4). Only nodes WITH includes are queried.
-      resolved = prelude.listToAttrs (
-        map (fromId: {
-          name = fromId;
-          value = scopeSelf.get fromId "resolvedProvides";
-        }) (builtins.attrNames importIndex)
-      );
+      # One row per guard written in an aspect's `includes`, same-origin or not: gen-link does not open
+      # the guard, so what it may include, and from which origin, is not known. When no source carries
+      # an inline guard (`hasInlineGuards == false`), skip per-node scanning altogether.
+      guardState =
+        if !(builtins.any (s: s.hasInlineGuards) stampedSources) then
+          null
+        else
+          let
+            byFrom = prelude.mapAttrs (
+              from: en:
+              map (position: {
+                kind = "guard";
+                inherit from position;
+                fromKind = aspectKind;
+              }) (normalize.guardsAt en.node)
+            ) merged.idToNode;
+            guardedIds = builtins.filter (id: byFrom.${id} != [ ]) (builtins.attrNames merged.idToNode);
+            isUnsettled =
+              fromId:
+              let
+                guards = byFrom.${fromId} or [ ];
+              in
+              guards != [ ]
+              &&
+                (facets.providesOf (ksOf merged.idToNode.${fromId}.origin) merged.idToNode.${fromId}.node) == [ ];
+          in
+          {
+            inherit byFrom isUnsettled;
+            rows = builtins.concatLists (builtins.attrValues byFrom);
+            resolvedIds = prelude.unique (builtins.attrNames importIndex ++ guardedIds);
+          };
+
+      # Per-requirer resolution result (keyed by the requirer's identifier) — surfaced in the return
+      # so it is observable/assertable (decision 4). Includes every node with definite includes OR a
+      # guard in `includes`: an aspect with undecided guards fails closed by name unless its own local
+      # `provides` strictly shadows imports (`localShadowsImport = true`).
+      resolved =
+        if guardState == null then
+          prelude.listToAttrs (
+            map (fromId: {
+              name = fromId;
+              value = scopeSelf.get fromId "resolvedProvides";
+            }) (builtins.attrNames importIndex)
+          )
+        else
+          prelude.listToAttrs (
+            map (fromId: {
+              name = fromId;
+              value =
+                if guardState.isUnsettled fromId then
+                  throw "${door}: `resolved.\"${fromId}\"` is incomplete because aspect '${fromId}' has undecided guard(s) in `includes`: ${
+                    builtins.toJSON guardState.byFrom.${fromId}
+                  }; read `partial.known.candidates.\"${fromId}\"` and `partial.because` for the independently established candidates and undecided sources"
+                else
+                  scopeSelf.get fromId "resolvedProvides";
+            }) guardState.resolvedIds
+          );
 
       # cross-origin edges: reachability is validated by `entryOf` (throws named if a target is absent).
       crossOriginEdges = builtins.filter (
@@ -543,20 +592,8 @@ let
       manifestEntries = manifest.order (
         (map (manifestRow "includes" null) crossOriginEdges)
         ++ (map (e: manifestRow "hole" e.label e) minted.edges)
-        ++ guardRows
+        ++ (if guardState == null then [ ] else guardState.rows)
         ++ guardAspectRows
-      );
-      # One row per guard written in an aspect's `includes`, same-origin or not: gen-link does not open
-      # the guard, so what it may include, and from which origin, is not known.
-      guardRows = builtins.concatLists (
-        prelude.mapAttrsToList (
-          from: en:
-          map (position: {
-            kind = "guard";
-            inherit from position;
-            fromKind = kindOf from;
-          }) (normalize.guardsAt en.node)
-        ) merged.idToNode
       );
       # One row per guard aspect and fragment carrier a source declares, by its declared path, so a
       # second placement of it adds none. It is not a node: nothing mints it, checks a hole in it or
@@ -613,8 +650,62 @@ let
           inherit (minted.nodes.${w.identifier}) identity;
         }
       ) wired;
-      # Read from the certain includes, so not final for an aspect with a guard row in the manifest.
+      # Exact resolution per requirer: settled aspects serve their resolved value, and aspects with
+      # undecided `includes` guards not locally shadowed refuse catchably by name pointing to `partial`.
       inherit resolved;
+      # Explicit partial view: independently established facts (`known`) beside the ordered undecided
+      # guard rows (`because`). Never forces any guard condition or body.
+      partial = {
+        because =
+          if guardState == null && guardAspectRows == [ ] then
+            [ ]
+          else
+            manifest.order ((if guardState == null then [ ] else guardState.rows) ++ guardAspectRows);
+        known =
+          let
+            candidatesQuery = scope.resolve {
+              wf = scope.wellFormed {
+                alphabet = [ "imports" ];
+                expression = "imports?";
+              };
+              dataFilter =
+                n:
+                let
+                  p = n.decls.provided or [ ];
+                in
+                if p != [ ] then p else null;
+              mode = "reachable";
+            };
+            ids = if guardState == null then builtins.attrNames importIndex else guardState.resolvedIds;
+          in
+          {
+            graph = merged.graph;
+            candidates = prelude.listToAttrs (
+              map (fromId: {
+                name = fromId;
+                value = map (a: {
+                  inherit (a) node value;
+                }) (candidatesQuery scopeSelf fromId).answers;
+              }) ids
+            );
+            resolved =
+              if guardState == null then
+                resolved
+              else
+                prelude.listToAttrs (
+                  map (fromId: {
+                    name = fromId;
+                    value =
+                      if guardState.isUnsettled fromId then
+                        throw "${door}: `partial.known.resolved.\"${fromId}\"` is refused because aspect '${fromId}' has undecided guard(s) in `includes` (${
+                          builtins.toJSON guardState.byFrom.${fromId}
+                        }) that could add or contest a provider; read `partial.known.candidates.\"${fromId}\"` instead"
+                      else
+                        scopeSelf.get fromId "resolvedProvides";
+                  }) guardState.resolvedIds
+                );
+          };
+      };
     };
 in
 {

@@ -269,7 +269,18 @@ let
         guards
         ;
     }
-    // (if resolveValue == null then { } else { linkEdges = allEdges; });
+    // (
+      if resolveValue == null then
+        { }
+      else
+        {
+          linkEdges = allEdges;
+          # Every recognised non-guard include emits exactly one edge and every guard emits zero,
+          # so length equality decides absence of inline guards across the source in one primop pass.
+          hasInlineGuards =
+            builtins.length allEdges != builtins.length (builtins.concatMap (n: n.includes) nodes);
+        }
+    );
   # The published graph is nodes and edges. The guard aspects are `link`'s to report.
   normalize =
     registry: removeAttrs (normalizeAt "gen-link.normalize" null null registry) [ "guards" ];

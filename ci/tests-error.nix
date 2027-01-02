@@ -1070,4 +1070,72 @@ in
       };
     };
   };
+
+  config.flake.testsError.guarded-partial-refusals =
+    let
+      facetOpt = genMerge.mkOption {
+        type = genMerge.types.raw;
+        default = null;
+      };
+      ks = {
+        dbcap = {
+          category = "facet";
+          contract = "capability";
+          option = facetOpt;
+        };
+      };
+      mkSrc = origin: aspectDefs: {
+        registry =
+          (mkAspectRegistry {
+            keySemantics = ks;
+            modules = [ { config.aspects = aspectDefs; } ];
+          }).config.aspects;
+        keySemantics = ks;
+        inherit origin;
+      };
+      guard = aspects.guard (aspects.pred.has "host");
+      coreSrc = mkSrc [ "core" ] {
+        fallback.dbcap.provides = [ "fallback" ];
+      };
+      guardOnly = genLink.link { } [
+        coreSrc
+        (mkSrc [ ] {
+          app.includes = [ (guard { includes = [ (aspects.keyRef "nowhere/missing") ]; }) ];
+        })
+      ];
+      guardWithSibling = genLink.link { } [
+        coreSrc
+        (mkSrc [ ] {
+          app.includes = [
+            (aspects.keyRef "core/fallback")
+            (guard { })
+          ];
+        })
+      ];
+      row0 = ''[{"from":"self/app","fromKind":"aspect","kind":"guard","position":0}]'';
+      row1 = ''[{"from":"self/app","fromKind":"aspect","kind":"guard","position":1}]'';
+    in
+    {
+      test-guard-only-resolved-refuses-by-name = {
+        expr = builtins.deepSeq guardOnly.resolved."self/app" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `resolved."self/app"` is incomplete because aspect 'self/app' has undecided guard(s) in `includes`: ${row0}; read `partial.known.candidates."self/app"` and `partial.because` for the independently established candidates and undecided sources'';
+        };
+      };
+      test-guard-with-sibling-resolved-refuses-by-name = {
+        expr = builtins.deepSeq guardWithSibling.resolved."self/app" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `resolved."self/app"` is incomplete because aspect 'self/app' has undecided guard(s) in `includes`: ${row1}; read `partial.known.candidates."self/app"` and `partial.because` for the independently established candidates and undecided sources'';
+        };
+      };
+      test-partial-known-resolved-refuses-by-name-pointing-to-candidates = {
+        expr = builtins.deepSeq guardWithSibling.partial.known.resolved."self/app" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `partial.known.resolved."self/app"` is refused because aspect 'self/app' has undecided guard(s) in `includes` (${row1}) that could add or contest a provider; read `partial.known.candidates."self/app"` instead'';
+        };
+      };
+    };
 }
