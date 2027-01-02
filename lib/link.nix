@@ -165,7 +165,7 @@ let
         s:
         let
           source = {
-            inherit (normalized) nodesByKey guards;
+            inherit (normalized) nodesByKey guards hasInlineGuards;
             inherit origin;
             inherit (rewritten) graph idToNode referenceOf;
           };
@@ -431,6 +431,585 @@ let
       importIndex = prelude.foldl' (
         acc: e: acc // { ${e.from} = (acc.${e.from} or [ ]) ++ [ e.to ]; }
       ) { } merged.graph.edges;
+
+      # One row per guard aspect and fragment carrier a source declares, by its declared path, so a
+      # second placement of it adds none. It is not a node: nothing mints it, checks a hole in it or
+      # fires it. `mixed` says that an unconditional fragment stands beside the guards, so content that
+      # no context decides is unchecked too; it is read off each fragment's `kind`, never its body.
+      # gen-aspects marks `__judged` a carrier whose plain definition holds an undeclared key, which
+      # answers it without building the fragments: that would read the nested aspects under the key.
+      guardAspectEntries = builtins.concatMap (
+        s:
+        if s.guards == [ ] then
+          [ ]
+        else
+          prelude.mapAttrsToList (key: placed: {
+            inherit key placed;
+            source = s;
+            row = {
+              kind = "guardAspect";
+              from = "${ref.renderOrigin s.origin}/${key}";
+              fromKind = aspectKind;
+              mixed = builtins.any (
+                g: g ? __judged || g ? fragments && builtins.any (fragment: fragment.kind != "record") g.fragments
+              ) placed;
+            };
+          }) (builtins.groupBy ref.aspectKey s.guards)
+      ) stampedSources;
+      guardAspectRows = map (e: e.row) guardAspectEntries;
+
+      # Guard analysis for `resolved` and `partial.known`. When no source carries an inline guard or
+      # guard aspect, skip all guard scanning at zero extra cost. Every guard inspection is lazy in
+      # `resolved`/`partial.known`, so reading `manifest` or `partial.because` never touches any guard
+      # condition, body, or fragment body.
+      guardState =
+        if !(builtins.any (s: s.hasInlineGuards || s.guards != [ ]) stampedSources) then
+          null
+        else
+          let
+            allFacetKeys = prelude.unique (
+              builtins.concatMap (s: facets.facetKeys (ksOf s.origin)) stampedSources
+            );
+            # Top-level keys written by a guard body, or `null` when unreadable (throw, function,
+            # non-Attrs body term, property wrapper, keyRef, typed aspect, nested guard, etc.).
+            # Inspects only the attrset shell (`attrNames`); never forces any condition or field value.
+            guardBodyKeys =
+              rawBody:
+              let
+                ev = builtins.tryEval (
+                  if !(builtins.isAttrs rawBody) then
+                    null
+                  else if rawBody ? __bodyTerm then
+                    if rawBody.__bodyTerm == "Attrs" && builtins.isAttrs (rawBody.attrs or null) then
+                      let
+                        a = rawBody.attrs;
+                      in
+                      if a ? _type || a ? __keyRef || a ? __guard || a ? __functor || a ? id_hash then
+                        null
+                      else
+                        builtins.attrNames a
+                    else
+                      null
+                  else if
+                    rawBody ? _type
+                    || rawBody ? __keyRef
+                    || rawBody ? __guard
+                    || rawBody ? __functor
+                    || rawBody ? id_hash
+                  then
+                    null
+                  else
+                    builtins.attrNames rawBody
+                );
+              in
+              if ev.success then ev.value else null;
+
+            # Analyze one guard record's body keys against a facet vocabulary.
+            recordBodyInfo =
+              fks: rf:
+              let
+                keys = guardBodyKeys (
+                  if rf ? body then
+                    rf.body
+                  else if rf ? guard && builtins.isAttrs rf.guard && rf.guard ? body then
+                    rf.guard.body
+                  else
+                    throw "missing guard body"
+                );
+              in
+              {
+                inherit keys;
+                writesCap = keys == null || builtins.any (k: builtins.elem k fks) keys;
+                writesInc = keys == null || builtins.elem "includes" keys;
+                writesSeg = seg: keys == null || builtins.elem seg keys;
+              };
+
+            # Extract unconditional capability `provides` from a carrier's non-coerced plain fragments,
+            # refusing to guess when a module function, property wrapper, duplicate facet definition,
+            # or throw stands in the way.
+            plainProvidesOf =
+              fks: plainFrags:
+              let
+                hasModuleFn = builtins.any (f: (f.ofFunctions or false) == true) plainFrags;
+                nonCoerced = builtins.filter (f: !(f.coerced or false)) plainFrags;
+                step =
+                  acc: pf:
+                  if !(acc.ok) then
+                    acc
+                  else
+                    let
+                      bEv = builtins.tryEval (
+                        if
+                          builtins.isAttrs (pf.body or null)
+                          && !(pf.body ? _type)
+                          && !(pf.body ? __guard)
+                          && !(pf.body ? __functor)
+                        then
+                          {
+                            ok = true;
+                            ks = builtins.attrNames pf.body;
+                          }
+                        else
+                          { ok = false; }
+                      );
+                    in
+                    if !(bEv.success) || !(bEv.value.ok) then
+                      acc // { ok = false; }
+                    else
+                      prelude.foldl' (
+                        st: f:
+                        if !(st.ok) then
+                          st
+                        else
+                          let
+                            sEv = builtins.tryEval (
+                              let
+                                slot = pf.body.${f};
+                              in
+                              if slot == null then
+                                {
+                                  ok = true;
+                                  wrote = false;
+                                  tags = [ ];
+                                }
+                              else if
+                                builtins.isAttrs slot && !(slot ? _type) && !(ref.isGuardLeaf slot) && !(slot ? __functor)
+                              then
+                                if !(slot ? provides) then
+                                  {
+                                    ok = true;
+                                    wrote = true;
+                                    tags = [ ];
+                                  }
+                                else if builtins.isList slot.provides && builtins.all builtins.isString slot.provides then
+                                  {
+                                    ok = true;
+                                    wrote = true;
+                                    tags = slot.provides;
+                                  }
+                                else
+                                  { ok = false; }
+                              else
+                                { ok = false; }
+                            );
+                          in
+                          if !(sEv.success) || !(sEv.value.ok) then
+                            st // { ok = false; }
+                          else if sEv.value.wrote && builtins.elem f st.seen then
+                            st // { ok = false; }
+                          else
+                            {
+                              ok = true;
+                              seen = if sEv.value.wrote then st.seen ++ [ f ] else st.seen;
+                              tags = st.tags ++ sEv.value.tags;
+                            }
+                      ) acc (builtins.filter (k: builtins.elem k fks) bEv.value.ks);
+                res = prelude.foldl' step {
+                  ok = !hasModuleFn;
+                  seen = [ ];
+                  tags = [ ];
+                } nonCoerced;
+              in
+              {
+                inherit (res) ok;
+                tags = if res.ok then prelude.unique res.tags else [ ];
+              };
+
+            # Resolve one unconditional `includes` element from a mixed carrier's plain fragment.
+            resolvePlainIncElem =
+              source: fks: inc:
+              let
+                ev = builtins.tryEval (
+                  if builtins.isAttrs inc && (inc.__keyRef or false) then
+                    {
+                      ok = true;
+                      targets = [ (ref.refIdentifier (ref.parseRefAt door inc)) ];
+                      unsettled = false;
+                    }
+                  else if builtins.isAttrs inc && inc ? key && !(inc.__guard or false) then
+                    let
+                      localMatch =
+                        (inc.id_hash or null) == (source.nodesByKey.${inc.key}.id_hash or null)
+                        && (inc.meta.loc or null) == (source.nodesByKey.${inc.key}.meta.loc or null);
+                      foreignRef =
+                        let
+                          stamp = inc.id_hash or null;
+                          path = inc.meta.loc or null;
+                          registered =
+                            if builtins.isString stamp && builtins.isList path then
+                              builtins.filter (claim: claim.path == path) (claimsByKey.${inc.key}.${stamp} or [ ])
+                            else
+                              [ ];
+                        in
+                        if builtins.length registered == 1 then (builtins.head registered).reference else null;
+                    in
+                    if localMatch && source.nodesByKey ? ${inc.key} then
+                      {
+                        ok = true;
+                        targets = [ (source.referenceOf inc.key) ];
+                        unsettled = false;
+                      }
+                    else if foreignRef != null then
+                      {
+                        ok = true;
+                        targets = [ foreignRef ];
+                        unsettled = false;
+                      }
+                    else
+                      { ok = false; }
+                  else if builtins.isString inc then
+                    {
+                      ok = true;
+                      targets = [
+                        (
+                          if source.nodesByKey ? ${inc} then
+                            source.referenceOf inc
+                          else
+                            "${ref.renderOrigin source.origin}/${inc}"
+                        )
+                      ];
+                      unsettled = false;
+                    }
+                  else if normalize.isGuard inc then
+                    let
+                      info = inlineGuardInfo source fks inc;
+                    in
+                    {
+                      ok = true;
+                      targets = info.extraTargets;
+                      unsettled = info.unsettled;
+                    }
+                  else
+                    { ok = false; }
+                );
+              in
+              if ev.success then ev.value else { ok = false; };
+
+            # Extract unconditional `includes` targets from a carrier's plain fragments.
+            plainIncludesOf =
+              source: fks: plainFrags:
+              let
+                coercedFrags = builtins.filter (f: (f.coerced or false) == true) plainFrags;
+                nonCoerced = builtins.filter (f: !(f.coerced or false)) plainFrags;
+                incFrags = if coercedFrags != [ ] then coercedFrags else nonCoerced;
+                step =
+                  acc: pf:
+                  if !(acc.ok) then
+                    acc
+                  else
+                    let
+                      iEv = builtins.tryEval (
+                        if !(builtins.isAttrs (pf.body or null)) then
+                          { ok = false; }
+                        else if !(pf.body ? includes) then
+                          {
+                            ok = true;
+                            elems = [ ];
+                          }
+                        else if builtins.isList pf.body.includes then
+                          {
+                            ok = true;
+                            elems = pf.body.includes;
+                          }
+                        else
+                          { ok = false; }
+                      );
+                    in
+                    if !(iEv.success) || !(iEv.value.ok) then
+                      acc // { ok = false; }
+                    else
+                      prelude.foldl' (
+                        st: elem:
+                        if !(st.ok) then
+                          st
+                        else
+                          let
+                            r = resolvePlainIncElem source fks elem;
+                          in
+                          if !(r.ok) then
+                            st // { ok = false; }
+                          else
+                            {
+                              ok = true;
+                              targets = st.targets ++ r.targets;
+                              unsettled = st.unsettled || r.unsettled;
+                            }
+                      ) acc iEv.value.elems;
+              in
+              prelude.foldl' step {
+                ok = true;
+                targets = [ ];
+                unsettled = false;
+              } incFrags;
+
+            # Analyze one guard aspect (one or more placements under the same origin/key).
+            analyzeGuardAspect =
+              entry:
+              let
+                source = entry.source;
+                fks = facets.facetKeys (ksOf source.origin);
+                one =
+                  g:
+                  if !(g ? fragments) then
+                    let
+                      ri = recordBodyInfo fks g;
+                    in
+                    {
+                      ok = true;
+                      recordInfos = [ ri ];
+                      plainFrags = [ ];
+                    }
+                  else
+                    let
+                      frEv = builtins.tryEval (builtins.isList g.fragments && builtins.length g.fragments >= 0);
+                    in
+                    if !(frEv.success) || !(frEv.value) then
+                      {
+                        ok = false;
+                        recordInfos = [ ];
+                        plainFrags = [ ];
+                      }
+                    else
+                      {
+                        ok = true;
+                        recordInfos = map (recordBodyInfo fks) (
+                          builtins.filter (f: (f.kind or null) == "record") g.fragments
+                        );
+                        plainFrags = builtins.filter (f: (f.kind or null) != "record") g.fragments;
+                      };
+                parts = map one entry.placed;
+                fragsOk = builtins.all (p: p.ok) parts;
+                recordInfos = builtins.concatMap (p: p.recordInfos) parts;
+                plainFrags = builtins.concatMap (p: p.plainFrags) parts;
+                plainCap =
+                  if !fragsOk then
+                    {
+                      ok = false;
+                      tags = [ ];
+                    }
+                  else if plainFrags == [ ] then
+                    {
+                      ok = true;
+                      tags = [ ];
+                    }
+                  else
+                    plainProvidesOf fks plainFrags;
+                plainInc =
+                  if !fragsOk then
+                    {
+                      ok = false;
+                      targets = [ ];
+                      unsettled = true;
+                    }
+                  else if plainFrags == [ ] then
+                    {
+                      ok = true;
+                      targets = [ ];
+                      unsettled = false;
+                    }
+                  else
+                    plainIncludesOf source fks plainFrags;
+                guardWritesCap = !fragsOk || builtins.any (ri: ri.writesCap) recordInfos;
+                guardWritesInc = !fragsOk || builtins.any (ri: ri.writesInc) recordInfos;
+                writesSeg = seg: !fragsOk || builtins.any (ri: ri.writesSeg seg) recordInfos;
+              in
+              {
+                inherit (entry) key row;
+                inherit (source) origin;
+                from = entry.row.from;
+                mixed = entry.row.mixed;
+                capUnsettled = guardWritesCap || !(plainCap.ok);
+                incUnsettled = guardWritesInc || !(plainInc.ok) || plainInc.unsettled;
+                plainProvides = plainCap.tags;
+                plainIncludes = if plainInc.ok then plainInc.targets else [ ];
+                inherit writesSeg;
+              };
+
+            # Guard aspects indexed by identifier, excluding any identifier already occupied by a
+            # plain node (plain node takes precedence, matching `guard-aspects`).
+            guardAspectById = prelude.listToAttrs (
+              map (e: {
+                name = e.row.from;
+                value = analyzeGuardAspect e;
+              }) (builtins.filter (e: !(merged.idToNode ? ${e.row.from})) guardAspectEntries)
+            );
+            guardAspectIds = builtins.attrNames guardAspectById;
+
+            # Analyze one inline guard element inside a node's `includes` list.
+            inlineGuardInfo =
+              source: fks: inc:
+              if inc ? fragments then
+                # A guard carrier included by value (e.g. `app.includes = [ c.db ]`). Match it to a
+                # declared guard aspect in this source when possible so its plain `provides` counts.
+                let
+                  locEv = builtins.tryEval (inc ? meta.loc && builtins.isList inc.meta.loc && inc.meta.loc != [ ]);
+                  gId =
+                    if locEv.success && locEv.value then
+                      "${ref.renderOrigin source.origin}/${ref.aspectKey inc}"
+                    else
+                      null;
+                  ga = if gId != null && guardAspectById ? ${gId} then guardAspectById.${gId} else null;
+                in
+                if ga != null then
+                  {
+                    unsettled = ga.capUnsettled;
+                    extraTargets = if !(ga.capUnsettled) && ga.plainProvides != [ ] then [ gId ] else [ ];
+                  }
+                else
+                  {
+                    unsettled = true;
+                    extraTargets = [ ];
+                  }
+              else
+                let
+                  ri = recordBodyInfo (prelude.unique (fks ++ allFacetKeys)) inc;
+                in
+                {
+                  unsettled = ri.writesCap || ri.writesInc;
+                  extraTargets = [ ];
+                };
+
+            sourceByOrigin = prelude.listToAttrs (
+              map (s: {
+                name = ref.renderOrigin s.origin;
+                value = s;
+              }) stampedSources
+            );
+
+            # Per-node inline guard rows (for manifest/because) and their unsettling subset + any
+            # settled by-value carrier targets they contribute to resolution.
+            inlineAnalysisByNode = prelude.mapAttrs (
+              from: en:
+              let
+                positions = normalize.guardsAt en.node;
+                source = sourceByOrigin.${ref.renderOrigin en.origin};
+                fks = facets.facetKeys (ksOf en.origin);
+                items = map (
+                  position:
+                  let
+                    inc = builtins.elemAt en.node.includes position;
+                    info = inlineGuardInfo source fks inc;
+                  in
+                  {
+                    row = {
+                      kind = "guard";
+                      inherit from position;
+                      fromKind = aspectKind;
+                    };
+                    inherit (info) unsettled extraTargets;
+                  }
+                ) positions;
+              in
+              {
+                allRows = map (x: x.row) items;
+                unsettledRows = map (x: x.row) (builtins.filter (x: x.unsettled) items);
+                extraTargets = builtins.concatMap (x: x.extraTargets) items;
+              }
+            ) merged.idToNode;
+
+            byFrom = prelude.mapAttrs (_: x: x.allRows) inlineAnalysisByNode;
+            guardedIds = builtins.filter (id: byFrom.${id} != [ ]) (builtins.attrNames merged.idToNode);
+
+            # First path segment of `to` strictly below `prefix` ("<prefix>/<seg>/...").
+            childSegBelow =
+              prefix: to:
+              let
+                rest = builtins.substring (builtins.stringLength prefix + 1) (builtins.stringLength to) to;
+                parts = builtins.filter builtins.isString (builtins.split "/" rest);
+              in
+              if parts == [ ] then "" else builtins.head parts;
+
+            # Unsettling `guardAspect` rows induced by one direct include target `to`.
+            targetGuardReasons =
+              to:
+              if merged.idToNode ? ${to} then
+                [ ]
+              else if guardAspectById ? ${to} then
+                let
+                  ga = guardAspectById.${to};
+                in
+                if ga.capUnsettled then [ ga.row ] else [ ]
+              else
+                builtins.concatMap (
+                  gId:
+                  let
+                    ga = guardAspectById.${gId};
+                  in
+                  if prelude.hasPrefix "${gId}/" to && (ga.mixed || ga.writesSeg (childSegBelow gId to)) then
+                    [ ga.row ]
+                  else
+                    [ ]
+                ) guardAspectIds;
+
+            # Direct include targets for resolution (plain nodes + mixed carriers + settled by-value carriers).
+            scopeImportIndex =
+              prelude.mapAttrs (
+                id: en: (importIndex.${id} or [ ]) ++ inlineAnalysisByNode.${id}.extraTargets
+              ) merged.idToNode
+              // prelude.mapAttrs (_: ga: ga.plainIncludes) guardAspectById;
+
+            # Unsettling guard rows for `fromId`, deduplicated and ordered via `manifest.order`.
+            reasonsOf =
+              fromId:
+              let
+                localCap =
+                  if merged.idToNode ? ${fromId} then
+                    {
+                      settled = true;
+                      provides = facets.providesOf (ksOf merged.idToNode.${fromId}.origin) merged.idToNode.${fromId}.node;
+                    }
+                  else if guardAspectById ? ${fromId} then
+                    {
+                      settled = !(guardAspectById.${fromId}.capUnsettled);
+                      provides = guardAspectById.${fromId}.plainProvides;
+                    }
+                  else
+                    {
+                      settled = true;
+                      provides = [ ];
+                    };
+                raw =
+                  if localCap.settled && localCap.provides != [ ] then
+                    # Local `provides` holds under every decision and strictly shadows imports.
+                    [ ]
+                  else if merged.idToNode ? ${fromId} then
+                    inlineAnalysisByNode.${fromId}.unsettledRows
+                    ++ builtins.concatMap targetGuardReasons (importIndex.${fromId} or [ ])
+                  else if guardAspectById ? ${fromId} then
+                    let
+                      ga = guardAspectById.${fromId};
+                    in
+                    (if ga.capUnsettled || ga.incUnsettled then [ ga.row ] else [ ])
+                    ++ builtins.concatMap targetGuardReasons ga.plainIncludes
+                  else
+                    [ ];
+              in
+              if raw == [ ] then [ ] else manifest.order (prelude.unique raw);
+
+            isUnsettled = fromId: reasonsOf fromId != [ ];
+
+            # Private scope declarations for guard aspects (used only by `scopeSelf` for resolution
+            # and `partial.known.candidates`; never exposed in `linked.graph` or `linked.nodes`).
+            guardScopeDecls = prelude.mapAttrs (_: ga: {
+              inherit (ga) origin key;
+              provided = if ga.capUnsettled then [ ] else ga.plainProvides;
+            }) guardAspectById;
+          in
+          {
+            inherit
+              byFrom
+              reasonsOf
+              isUnsettled
+              scopeImportIndex
+              guardAspectIds
+              guardScopeDecls
+              ;
+            rows = builtins.concatLists (builtins.attrValues byFrom);
+            resolvedIds = prelude.unique (
+              builtins.attrNames importIndex ++ guardedIds ++ map (e: e.row.from) guardAspectEntries
+            );
+          };
+
       # ── gen-scope's ENTRY RECORD ──
       # `mkRoots` returns `{ nodes, nodeOrder }` — the node set together with its DECLARED
       # vertex order — and every evaluator entry takes that whole record rather than a bare node
@@ -440,14 +1019,22 @@ let
       # makes that call unwritable, so this library passes the record through rather than unwrapping
       # it. (`buildNodes` is a tombstone that says the same thing.)
       scopeRoots = scope.mkRoots {
-        importGraph = merged.graph;
+        importGraph =
+          if guardState == null || guardState.guardAspectIds == [ ] then
+            merged.graph
+          else
+            scope.graph.overlay merged.graph (
+              scope.graph.overlays (map scope.graph.node guardState.guardAspectIds)
+            );
         # each node's decls carry its capability PROVIDES so the forward query resolves a requirer
         # (which provides nothing => local null) THROUGH its include edge to the provider.
-        decls = prelude.mapAttrs (_id: en: {
-          inherit (en) origin;
-          key = en.node.key;
-          provided = facets.providesOf (ksOf en.origin) en.node;
-        }) merged.idToNode;
+        decls =
+          prelude.mapAttrs (_id: en: {
+            inherit (en) origin;
+            key = en.node.key;
+            provided = facets.providesOf (ksOf en.origin) en.node;
+          }) merged.idToNode
+          // (if guardState == null then { } else guardState.guardScopeDecls);
       };
       scopeSelf =
         scope.eval
@@ -456,7 +1043,8 @@ let
           }
           {
             children = _self: _id: { };
-            imports = _self: id: importIndex.${id} or [ ];
+            imports =
+              _self: id: (if guardState == null then importIndex else guardState.scopeImportIndex).${id} or [ ];
             # The evaluation's boundary floor, which the resolution authority reads in every
             # resolution (ADR-0026; gen-scope D1). The federation is gen-authored and declares no
             # boundary, so none is stated — the same reason `marks` below is `_: [ ]`.
@@ -499,14 +1087,31 @@ let
               }).compute;
           }
           scopeRoots;
-      # per-requirer resolution result (keyed by the requirer's identifier) — surfaced in the return
-      # so it is observable/assertable (decision 4). Only nodes WITH includes are queried.
-      resolved = prelude.listToAttrs (
-        map (fromId: {
-          name = fromId;
-          value = scopeSelf.get fromId "resolvedProvides";
-        }) (builtins.attrNames importIndex)
-      );
+
+      # Per-requirer resolution result (keyed by the requirer's identifier) — surfaced in the return
+      # so it is observable/assertable (decision 4). Includes every node with definite includes, a
+      # guard in `includes`, or a guard aspect: unsettled aspects fail closed by name unless local
+      # `provides` strictly shadows imports (`localShadowsImport = true`) or no guard body can affect
+      # `includes` or any capability facet.
+      resolved =
+        if guardState == null then
+          prelude.listToAttrs (
+            map (fromId: {
+              name = fromId;
+              value = scopeSelf.get fromId "resolvedProvides";
+            }) (builtins.attrNames importIndex)
+          )
+        else
+          prelude.listToAttrs (
+            map (fromId: {
+              name = fromId;
+              value =
+                if guardState.isUnsettled fromId then
+                  throw "${door}: `resolved.\"${fromId}\"` is incomplete because aspect '${fromId}' has undecided guard(s) in `includes`: ${builtins.toJSON (guardState.reasonsOf fromId)}; read `partial.known.candidates.\"${fromId}\"` and `partial.because` for the independently established candidates and undecided sources"
+                else
+                  scopeSelf.get fromId "resolvedProvides";
+            }) guardState.resolvedIds
+          );
 
       # cross-origin edges: reachability is validated by `entryOf` (throws named if a target is absent).
       crossOriginEdges = builtins.filter (
@@ -543,41 +1148,9 @@ let
       manifestEntries = manifest.order (
         (map (manifestRow "includes" null) crossOriginEdges)
         ++ (map (e: manifestRow "hole" e.label e) minted.edges)
-        ++ guardRows
+        ++ (if guardState == null then [ ] else guardState.rows)
         ++ guardAspectRows
       );
-      # One row per guard written in an aspect's `includes`, same-origin or not: gen-link does not open
-      # the guard, so what it may include, and from which origin, is not known.
-      guardRows = builtins.concatLists (
-        prelude.mapAttrsToList (
-          from: en:
-          map (position: {
-            kind = "guard";
-            inherit from position;
-            fromKind = kindOf from;
-          }) (normalize.guardsAt en.node)
-        ) merged.idToNode
-      );
-      # One row per guard aspect and fragment carrier a source declares, by its declared path, so a
-      # second placement of it adds none. It is not a node: nothing mints it, checks a hole in it or
-      # fires it. `mixed` says that an unconditional fragment stands beside the guards, so content that
-      # no context decides is unchecked too; it is read off each fragment's `kind`, never its body.
-      # gen-aspects marks `__judged` a carrier whose plain definition holds an undeclared key, which
-      # answers it without building the fragments: that would read the nested aspects under the key.
-      guardAspectRows = builtins.concatMap (
-        s:
-        if s.guards == [ ] then
-          [ ]
-        else
-          prelude.mapAttrsToList (key: placed: {
-            kind = "guardAspect";
-            from = "${ref.renderOrigin s.origin}/${key}";
-            fromKind = aspectKind;
-            mixed = builtins.any (
-              g: g ? __judged || g ? fragments && builtins.any (fragment: fragment.kind != "record") g.fragments
-            ) placed;
-          }) (builtins.groupBy ref.aspectKey s.guards)
-      ) stampedSources;
     in
     # ★★ THE COMPLETENESS GUARD IS A PROPERTY OF THE CALL, NOT OF A READING PATTERN. It used to be
     # forced under `.manifest` alone, which made it reachable only for the consumer that read a
@@ -613,8 +1186,61 @@ let
           inherit (minted.nodes.${w.identifier}) identity;
         }
       ) wired;
-      # Read from the certain includes, so not final for an aspect with a guard row in the manifest.
+      # Exact resolution per requirer: settled aspects serve their resolved value, and aspects with
+      # undecided guards affecting `includes` or capability facets refuse catchably by name pointing
+      # to `partial`.
       inherit resolved;
+      # Explicit partial view: independently established facts (`known`) beside the ordered undecided
+      # guard rows (`because`). Never forces any guard condition or body.
+      partial = {
+        because =
+          if guardState == null && guardAspectRows == [ ] then
+            [ ]
+          else
+            manifest.order ((if guardState == null then [ ] else guardState.rows) ++ guardAspectRows);
+        known =
+          let
+            candidatesQuery = scope.resolve {
+              wf = scope.wellFormed {
+                alphabet = [ "imports" ];
+                expression = "imports?";
+              };
+              dataFilter =
+                n:
+                let
+                  p = n.decls.provided or [ ];
+                in
+                if p != [ ] then p else null;
+              mode = "reachable";
+            };
+            ids = if guardState == null then builtins.attrNames importIndex else guardState.resolvedIds;
+          in
+          {
+            graph = merged.graph;
+            candidates = prelude.listToAttrs (
+              map (fromId: {
+                name = fromId;
+                value = map (a: {
+                  inherit (a) node value;
+                }) (candidatesQuery scopeSelf fromId).answers;
+              }) ids
+            );
+            resolved =
+              if guardState == null then
+                resolved
+              else
+                prelude.listToAttrs (
+                  map (fromId: {
+                    name = fromId;
+                    value =
+                      if guardState.isUnsettled fromId then
+                        throw "${door}: `partial.known.resolved.\"${fromId}\"` is refused because aspect '${fromId}' has undecided guard(s) in `includes` (${builtins.toJSON (guardState.reasonsOf fromId)}) that could add or contest a provider; read `partial.known.candidates.\"${fromId}\"` instead"
+                      else
+                        scopeSelf.get fromId "resolvedProvides";
+                  }) guardState.resolvedIds
+                );
+          };
+      };
     };
 in
 {

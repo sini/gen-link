@@ -1070,4 +1070,173 @@ in
       };
     };
   };
+
+  config.flake.testsError.guarded-partial-refusals =
+    let
+      facetOpt = genMerge.mkOption {
+        type = genMerge.types.raw;
+        default = null;
+      };
+      ks = {
+        dbcap = {
+          category = "facet";
+          contract = "capability";
+          option = facetOpt;
+        };
+      };
+      mkSrc = origin: aspectDefs: {
+        registry =
+          (mkAspectRegistry {
+            keySemantics = ks;
+            modules = [ { config.aspects = aspectDefs; } ];
+          }).config.aspects;
+        keySemantics = ks;
+        inherit origin;
+      };
+      guard = aspects.guard (aspects.pred.has "host");
+      coreSrc = mkSrc [ "core" ] {
+        fallback.dbcap.provides = [ "fallback" ];
+      };
+      guardOnly = genLink.link { } [
+        coreSrc
+        (mkSrc [ ] {
+          app.includes = [ (guard { includes = [ (aspects.keyRef "nowhere/missing") ]; }) ];
+        })
+      ];
+      guardWithSibling = genLink.link { } [
+        coreSrc
+        (mkSrc [ ] {
+          app.includes = [
+            (aspects.keyRef "core/fallback")
+            (guard { includes = [ (aspects.keyRef "core/fallback") ]; })
+          ];
+        })
+      ];
+      guardAspectTarget = genLink.link { } [
+        (mkSrc [ "core" ] {
+          fallback.dbcap.provides = [ "fallback" ];
+          web = guard { dbcap.provides = [ "web" ]; };
+        })
+        (mkSrc [ ] {
+          app.includes = [
+            (aspects.keyRef "core/fallback")
+            (aspects.keyRef "core/web")
+          ];
+        })
+      ];
+      mixedCarrier = genLink.link { } [
+        coreSrc
+        {
+          registry =
+            (mkAspectRegistry {
+              keySemantics = ks;
+              modules = [
+                { config.aspects.mx.includes = [ (aspects.keyRef "core/fallback") ]; }
+                { config.aspects.mx = guard { includes = [ (aspects.keyRef "core/fallback") ]; }; }
+              ];
+            }).config.aspects;
+          keySemantics = ks;
+          origin = [ ];
+        }
+      ];
+      unreadableBodies =
+        let
+          baseReg =
+            (mkSrc [ ] {
+              fnApp.includes = [ (aspects.keyRef "core/fallback") ];
+              throwApp.includes = [ (aspects.keyRef "core/fallback") ];
+            }).registry;
+        in
+        genLink.link { } [
+          coreSrc
+          {
+            registry = baseReg // {
+              fnApp = baseReg.fnApp // {
+                includes = baseReg.fnApp.includes ++ [
+                  {
+                    __guard = true;
+                    condition = throw "c";
+                    body = x: x;
+                  }
+                ];
+              };
+              throwApp = baseReg.throwApp // {
+                includes = baseReg.throwApp.includes ++ [
+                  {
+                    __guard = true;
+                    condition = throw "c";
+                    body = throw "body boom";
+                  }
+                ];
+              };
+            };
+            keySemantics = ks;
+            origin = [ ];
+          }
+        ];
+      row0 = ''[{"from":"self/app","fromKind":"aspect","kind":"guard","position":0}]'';
+      row1 = ''[{"from":"self/app","fromKind":"aspect","kind":"guard","position":1}]'';
+      rowWeb = ''[{"from":"core/web","fromKind":"aspect","kind":"guardAspect","mixed":false}]'';
+      rowMx = ''[{"from":"self/mx","fromKind":"aspect","kind":"guardAspect","mixed":true}]'';
+      rowFn = ''[{"from":"self/fnApp","fromKind":"aspect","kind":"guard","position":1}]'';
+      rowThrow = ''[{"from":"self/throwApp","fromKind":"aspect","kind":"guard","position":1}]'';
+    in
+    {
+      test-guard-only-resolved-refuses-by-name = {
+        expr = builtins.deepSeq guardOnly.resolved."self/app" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `resolved."self/app"` is incomplete because aspect 'self/app' has undecided guard(s) in `includes`: ${row0}; read `partial.known.candidates."self/app"` and `partial.because` for the independently established candidates and undecided sources'';
+        };
+      };
+      test-guard-with-sibling-resolved-refuses-by-name = {
+        expr = builtins.deepSeq guardWithSibling.resolved."self/app" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `resolved."self/app"` is incomplete because aspect 'self/app' has undecided guard(s) in `includes`: ${row1}; read `partial.known.candidates."self/app"` and `partial.because` for the independently established candidates and undecided sources'';
+        };
+      };
+      test-partial-known-resolved-refuses-by-name-pointing-to-candidates = {
+        expr = builtins.deepSeq guardWithSibling.partial.known.resolved."self/app" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `partial.known.resolved."self/app"` is refused because aspect 'self/app' has undecided guard(s) in `includes` (${row1}) that could add or contest a provider; read `partial.known.candidates."self/app"` instead'';
+        };
+      };
+      test-guard-aspect-target-refuses-by-name = {
+        expr = builtins.deepSeq guardAspectTarget.resolved."self/app" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `resolved."self/app"` is incomplete because aspect 'self/app' has undecided guard(s) in `includes`: ${rowWeb}; read `partial.known.candidates."self/app"` and `partial.because` for the independently established candidates and undecided sources'';
+        };
+      };
+      test-guard-aspect-target-known-resolved-refuses-by-name = {
+        expr = builtins.deepSeq guardAspectTarget.partial.known.resolved."self/app" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `partial.known.resolved."self/app"` is refused because aspect 'self/app' has undecided guard(s) in `includes` (${rowWeb}) that could add or contest a provider; read `partial.known.candidates."self/app"` instead'';
+        };
+      };
+      test-mixed-carrier-refuses-by-name = {
+        expr = builtins.deepSeq mixedCarrier.resolved."self/mx" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `resolved."self/mx"` is incomplete because aspect 'self/mx' has undecided guard(s) in `includes`: ${rowMx}; read `partial.known.candidates."self/mx"` and `partial.because` for the independently established candidates and undecided sources'';
+        };
+      };
+      test-unreadable-function-body-refuses-by-name = {
+        expr = builtins.deepSeq unreadableBodies.resolved."self/fnApp" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `resolved."self/fnApp"` is incomplete because aspect 'self/fnApp' has undecided guard(s) in `includes`: ${rowFn}; read `partial.known.candidates."self/fnApp"` and `partial.because` for the independently established candidates and undecided sources'';
+        };
+      };
+      test-unreadable-throwing-body-refuses-by-name = {
+        expr = builtins.deepSeq unreadableBodies.resolved."self/throwApp" true;
+        expectedError = {
+          type = "ThrownError";
+          msg = exactly ''gen-link.link: `resolved."self/throwApp"` is incomplete because aspect 'self/throwApp' has undecided guard(s) in `includes`: ${rowThrow}; read `partial.known.candidates."self/throwApp"` and `partial.because` for the independently established candidates and undecided sources'';
+        };
+      };
+    };
 }
